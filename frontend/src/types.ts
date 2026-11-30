@@ -522,6 +522,107 @@ export interface QuizAnswersResponse {
   entries: QuizAnswerEntry[];
 }
 
+export interface AdminMemberDetail {
+  user: AdminUser & {
+    bio: string | null;
+    updatedAt: string;
+    passwordChangedAt: string | null;
+    comments: number;
+    payments: number;
+  };
+  stats: {
+    bestScore: number;
+    totalPoints: number;
+    completedPlays: number;
+    paidEtb: number;
+    paidRetries: number;
+    lastPlayAt: string | null;
+  };
+  attempts: {
+    id: string;
+    day: string;
+    playIndex: number;
+    score: number;
+    correctCount: number;
+    totalQuestions: number;
+    completedAt: string | null;
+    paid: boolean;
+  }[];
+  payments: {
+    id: string;
+    day: string;
+    amountEtb: number;
+    method: string;
+    reference: string | null;
+    status: string;
+    createdAt: string;
+  }[];
+  stories: {
+    id: string;
+    title: string;
+    likeCount: number;
+    commentCount: number;
+    createdAt: string;
+    deletedAt: string | null;
+  }[];
+}
+
+export interface AdminQuestion {
+  id: string;
+  key: string;
+  type: QuestionType;
+  prompt: string;
+  category: string;
+  difficulty: string;
+  options: string[];
+  correctIndex: number | null;
+  matchPairs: { left: string; right: string }[] | null;
+  matchOptions: string[];
+  imageUrl: string | null;
+  explanation: string | null;
+  region: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AdminQuestionsResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+  summary: { active: number; types: { type: QuestionType; count: number }[] };
+  categories: string[];
+  questions: AdminQuestion[];
+}
+
+export interface AdminStory {
+  id: string;
+  title: string;
+  excerpt: string;
+  region: string;
+  destinationName: string;
+  likeCount: number;
+  commentCount: number;
+  createdAt: string;
+  deletedAt: string | null;
+  photo: string | null;
+  author: { id: string; username: string; displayName: string };
+}
+
+export interface AdminStoriesResponse {
+  hiddenCount: number;
+  stories: AdminStory[];
+}
+
+export interface AdminComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  deletedAt: string | null;
+  author: { id: string; username: string; displayName: string };
+  post: { id: string; title: string; deletedAt: string | null };
+}
+
 export interface InteractionReport {
   topPlaces: { id: string; name: string; region: string; stories: number }[];
   topStories: {

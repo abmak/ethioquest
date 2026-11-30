@@ -5,11 +5,15 @@ import { prisma } from "./lib/prisma";
 import { createApp } from "./app";
 import { ensureQuizPool } from "./lib/quiz/pool";
 import { ensurePrizeConfig } from "./lib/prizes";
-import { ensureAdminAccount } from "./lib/admin-bootstrap";
+import { ensureAdminAccount, ensureAdminRolePermissions } from "./lib/admin-bootstrap";
 
 async function main(): Promise<void> {
   await ensureAdminAccount().catch((err) => {
     logger.warn({ err }, "Could not ensure the owner admin account");
+  });
+
+  await ensureAdminRolePermissions().catch((err) => {
+    logger.warn({ err }, "Could not sync the administrator permissions");
   });
 
   await ensureQuizPool().catch((err) => {

@@ -8,11 +8,14 @@ import {
   ImagePlus,
   KeyRound,
   LayoutDashboard,
+  ListChecks,
   MapPin,
   MessageCircle,
   Plus,
   ScrollText,
   Search,
+  Settings2,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Star,
@@ -28,6 +31,7 @@ import { api, apiError } from "../lib/api";
 import { tt } from "../lib/i18n";
 import { cn, formatDate, formatDayRange, formatDuration, formatEtb, initials, timeAgo } from "../lib/utils";
 import { useAuth } from "../store/auth";
+import { ContentPanel, MemberModal, QuestionsPanel } from "./AdminControl";
 import type {
   AdminDestination,
   AdminOverview,
@@ -59,7 +63,9 @@ type AdminTab =
   | "answers"
   | "prizes"
   | "retries"
-  | "places";
+  | "places"
+  | "content"
+  | "questions";
 
 // Each tab names the capability the API checks for its data, so a role only
 // sees the surfaces it can actually open.
@@ -73,6 +79,8 @@ const TABS: { value: AdminTab; label: string; icon: typeof LayoutDashboard; perm
   { value: "prizes", label: "Prizes", icon: Sparkles, permission: "quiz.prizes" },
   { value: "retries", label: "Retry payments", icon: Banknote, permission: "quiz.payments" },
   { value: "places", label: "Places", icon: MapPin, permission: "places.view" },
+  { value: "content", label: "Moderation", icon: ShieldAlert, permission: "content.moderate" },
+  { value: "questions", label: "Questions", icon: ListChecks, permission: "quiz.questions" },
 ];
 
 const INPUT =
@@ -279,6 +287,8 @@ function UsersPanel() {
   const [draft, setDraft] = useState({ displayName: "", username: "", email: "", password: "", role: "USER" });
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [manageId, setManageId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(query.trim()), 350);
@@ -308,7 +318,7 @@ function UsersPanel() {
     return () => {
       cancelled = true;
     };
-  }, [search, filter]);
+  }, [search, filter, reloadKey]);
 
   const patch = async (id: string, body: { role?: string; banned?: boolean }) => {
     setBusyId(id);
@@ -464,6 +474,13 @@ function UsersPanel() {
                     ))}
                   </select>
                   <Button
+                    variant="secondary"
+                    className="min-h-9 px-3 text-xs"
+                    onClick={() => setManageId(member.id)}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" aria-hidden /> Manage
+                  </Button>
+                  <Button
                     variant={member.banned ? "secondary" : "danger"}
                     className="min-h-9 px-3 text-xs"
                     disabled={isMe || !canManage}
@@ -550,6 +567,15 @@ function UsersPanel() {
           </Button>
         </form>
       </Modal>
+
+      {manageId && (
+        <MemberModal
+          key={manageId}
+          memberId={manageId}
+          onClose={() => setManageId(null)}
+          onChanged={() => setReloadKey((key) => key + 1)}
+        />
+      )}
     </Card>
   );
 }
@@ -2477,6 +2503,8 @@ export function AdminPage() {
       {tab === "prizes" && show("prizes") && <PrizesPanel />}
       {tab === "retries" && show("retries") && <RetriesPanel />}
       {tab === "places" && show("places") && <PlacesPanel />}
+      {tab === "content" && show("content") && <ContentPanel />}
+      {tab === "questions" && show("questions") && <QuestionsPanel />}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import {
   type PrizePeriod,
 } from "../lib/prizes";
 import { adminExtrasRouter } from "./admin-extras";
+import { adminControlRouter } from "./admin-control";
 import { memberTotalsForPeriod, periodKeys } from "./quiz";
 
 export const adminRouter = Router();
@@ -24,6 +25,7 @@ export const adminRouter = Router();
 // edited built-in role changes access immediately without a restart.
 adminRouter.use(requireAuth);
 adminRouter.use(adminExtrasRouter);
+adminRouter.use(adminControlRouter);
 
 const prizePeriodSchema = z.enum(["DAILY", "WEEKLY", "MONTHLY"]);
 

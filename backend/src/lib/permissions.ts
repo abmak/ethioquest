@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   { key: "audit.view", label: "Read the staff audit log", group: "People" },
   { key: "quiz.leaderboard", label: "Read leaderboard reports", group: "Quiz" },
   { key: "quiz.report", label: "Read per-question answer reports", group: "Quiz" },
+  { key: "quiz.questions", label: "Browse, add and edit quiz questions", group: "Quiz" },
   { key: "quiz.payments", label: "Review quiz retry payments", group: "Quiz" },
   { key: "quiz.prizes", label: "Manage the monthly prizes", group: "Quiz" },
   { key: "places.view", label: "View the places catalogue", group: "Places" },
