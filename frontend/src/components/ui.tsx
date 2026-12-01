@@ -26,14 +26,14 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line bg-raised/40 px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-raised/40 px-6 py-12 text-center">
       {Icon && (
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 shadow-sm dark:bg-brand-500/10 dark:text-brand-300">
-          <Icon className="h-7 w-7" aria-hidden />
+        <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700 shadow-sm dark:border-brand-400/20 dark:bg-brand-500/10 dark:text-brand-300">
+          <Icon className="h-6 w-6" aria-hidden />
         </span>
       )}
       <p className="font-semibold text-ink">{title}</p>
-      {description && <p className="max-w-sm text-sm text-muted">{description}</p>}
+      {description && <p className="max-w-sm text-sm leading-relaxed text-muted">{description}</p>}
       {action}
     </div>
   );
@@ -45,10 +45,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BUTTON_VARIANTS = {
-  primary: "bg-gradient-to-br from-leaf-300 via-leaf-400 to-leaf-500 text-leaf-950 shadow-md shadow-leaf-500/25 hover:shadow-lg hover:-translate-y-px active:translate-y-0 disabled:opacity-60",
-  secondary: "border border-line bg-surface text-ink shadow-sm hover:-translate-y-px hover:border-leaf-400 hover:shadow-md",
-  ghost: "text-ink hover:bg-subtle",
-  danger: "bg-gradient-to-br from-rose-500 to-rose-700 text-white shadow-md hover:shadow-lg hover:-translate-y-px disabled:opacity-60",
+  primary:
+    "bg-brand-600 bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(9_60_34/0.3)] hover:from-brand-500 hover:to-brand-700 hover:shadow-md active:translate-y-px disabled:opacity-60",
+  secondary:
+    "border border-line bg-surface text-ink shadow-[0_1px_2px_rgb(16_24_20/0.05)] hover:border-brand-300 hover:bg-leaf-50 hover:text-brand-800 active:translate-y-px",
+  ghost: "text-muted hover:bg-raised hover:text-ink",
+  danger: "bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:translate-y-px disabled:opacity-60",
 } as const;
 
 export function Button({ variant = "primary", loading, disabled, className, children, ...rest }: ButtonProps) {
@@ -57,7 +59,7 @@ export function Button({ variant = "primary", loading, disabled, className, chil
       type="button"
       disabled={disabled || loading}
       className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed",
+        "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold outline-none transition duration-150 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-60",
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -71,7 +73,12 @@ export function Button({ variant = "primary", loading, disabled, className, chil
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-2xl border border-line bg-surface p-4 shadow-sm transition duration-200 hover:shadow-md", className)}>
+    <div
+      className={cn(
+        "rounded-xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(16_24_20/0.04),inset_0_1px_0_rgb(255_255_255/0.6)] transition duration-200",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -79,15 +86,15 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function SectionHeading({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-start justify-between gap-3">
-      <div>
-        <p className="kicker mb-1">Ethio Quest</p>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-4xl">
+    <div className="mb-6 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
+      <div className="min-w-0">
+        <p className="kicker mb-1.5">Ethio Quest</p>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {title}
         </h1>
-        {description && <p className="mt-2 max-w-xl text-sm text-muted sm:text-base">{description}</p>}
+        {description && <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">{description}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -125,7 +132,9 @@ export function Modal({
         className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface p-5 shadow-lift sm:max-w-lg sm:rounded-2xl"
         style={{ maxHeight: "90dvh" }}
       >
-        <div className="mb-4 flex shrink-0 items-center justify-between">
+        {/* The body scrolls under this bar, so the rule keeps the title from
+            sitting on top of the first field. */}
+        <div className="mb-3 flex shrink-0 items-center justify-between border-b border-line pb-3">
           <h2 className="text-lg font-bold text-ink">{title}</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-subtle" aria-label="Close">
             <X className="h-5 w-5" />
@@ -149,8 +158,10 @@ export function NavTile({ to, icon: Icon, label, active }: { to: string; icon: L
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 text-xs font-medium transition sm:flex-row sm:gap-3 sm:px-3 sm:text-sm",
-        active ? "bg-brand-50 text-brand-800" : "text-muted hover:bg-subtle hover:text-ink",
+        "flex flex-1 flex-col items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition sm:flex-row sm:gap-3 sm:px-3 sm:text-sm",
+        active
+          ? "bg-brand-50 font-semibold text-brand-800 dark:bg-brand-500/15 dark:text-brand-200"
+          : "text-muted hover:bg-raised hover:text-ink",
       )}
     >
       <Icon className="h-5 w-5" aria-hidden />

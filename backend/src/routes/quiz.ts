@@ -7,16 +7,15 @@ import { ApiError } from "../lib/errors";
 import { requireAuth } from "../middleware/auth";
 import { PRIZE_PERIODS, periodRange, prizePeriodOf } from "../lib/prizes";
 import { validate } from "../middleware/validate";
+import { assessQuizAttempt, sanitizedTelemetry, type RawTelemetry } from "../lib/quiz-integrity";
+import { getAppSettings } from "../lib/settings";
+import { logger } from "../lib/logger";
 
 export const quizRouter = Router();
 
-const QUESTIONS_PER_DAY = 10;
 const MAX_SCORE = 100;
-const TIME_LIMIT_MS = 150_000;
-
-/** One free play every day, then up to nine retries at 3 ETB each. */
-export const MAX_PLAYS_PER_DAY = 10;
-export const RETRY_PRICE_ETB = 3;
+/** Upper bound for a submit body; the real count comes from the settings. */
+const MAX_QUESTIONS = 20;
 const RETRY_METHODS = ["TELEBIRR", "AIRTIME"] as const;
 
 const ADDIS = "Africa/Addis_Ababa";
@@ -66,7 +65,7 @@ type QuestionRow = Prisma.QuizQuestionGetPayload<{ select: typeof QUESTION_FIELD
  * and a few spare candidates are fetched so a play never asks the same prompt
  * twice, which matters because one fact appears with several distractor sets.
  */
-async function dailyQuestions(day: string, playIndex: number): Promise<QuestionRow[]> {
+async function dailyQuestions(day: string, playIndex: number, perPlay: number): Promise<QuestionRow[]> {
   const pool = await prisma.quizQuestion.findMany({
     where: { active: true },
     select: { id: true },
@@ -83,7 +82,7 @@ async function dailyQuestions(day: string, playIndex: number): Promise<QuestionR
     [order[i], order[j]] = [order[j], order[i]];
   }
 
-  const size = Math.min(QUESTIONS_PER_DAY, pool.length);
+  const size = Math.min(Math.max(1, perPlay), pool.length);
   // Plays take consecutive slices of the shuffled pool and wrap for short pools.
   const start = pool.length > size ? (playIndex * size) % pool.length : 0;
   const wanted = Math.min(pool.length, size * 4);
@@ -188,11 +187,14 @@ quizRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const keys = periodKeys();
+    const settings = await getAppSettings();
     const state = await playsToday(req.userId!, keys.day);
-    const nextPlayIndex = Math.min(state.used, MAX_PLAYS_PER_DAY - 1);
+    const nextPlayIndex = Math.min(state.used, settings.quizPlaysPerDay - 1);
 
     const [questions, payments] = await Promise.all([
-      state.active ? questionsFor(state.active.questionIds) : dailyQuestions(keys.day, nextPlayIndex),
+      state.active
+        ? questionsFor(state.active.questionIds)
+        : dailyQuestions(keys.day, nextPlayIndex, settings.quizQuestionsPerDay),
       prisma.quizPayment.findMany({
         where: { userId: req.userId!, day: keys.day },
         select: { playIndex: true, amountEtb: true, method: true, reference: true, status: true, createdAt: true },
@@ -202,15 +204,15 @@ quizRouter.get(
 
     res.json({
       day: keys.day,
-      timeLimitSeconds: TIME_LIMIT_MS / 1000,
+      timeLimitSeconds: settings.quizTimeLimitSeconds,
       questions: questions.map(publicQuestion),
       quota: {
-        maxPlays: MAX_PLAYS_PER_DAY,
+        maxPlays: settings.quizPlaysPerDay,
         playsUsed: state.used,
-        playsRemaining: Math.max(0, MAX_PLAYS_PER_DAY - state.used),
+        playsRemaining: Math.max(0, settings.quizPlaysPerDay - state.used),
         freeAvailable: state.used === 0,
-        retryPriceEtb: RETRY_PRICE_ETB,
-        exhausted: state.used >= MAX_PLAYS_PER_DAY,
+        retryPriceEtb: settings.quizRetryPriceEtb,
+        exhausted: state.used >= settings.quizPlaysPerDay,
       },
       // Only an unfinished play is returned here; finished ones are in `plays`.
       attempt: state.active
@@ -235,30 +237,35 @@ quizRouter.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const keys = periodKeys();
+    const settings = await getAppSettings();
     const state = await playsToday(req.userId!, keys.day);
 
     if (state.active) {
       res.json({ startedAt: state.active.startedAt, playIndex: state.active.playIndex, paid: state.active.paid });
       return;
     }
-    if (state.used >= MAX_PLAYS_PER_DAY) {
+    if (state.used >= settings.quizPlaysPerDay) {
       throw new ApiError(
         429,
-        `You have used all ${MAX_PLAYS_PER_DAY} plays for today. Retries reopen after midnight (East Africa Time).`,
+        `You have used all ${settings.quizPlaysPerDay} plays for today. Retries reopen after midnight (East Africa Time).`,
         "DAILY_LIMIT_REACHED",
-        { maxPlays: MAX_PLAYS_PER_DAY, playsUsed: state.used },
+        { maxPlays: settings.quizPlaysPerDay, playsUsed: state.used },
       );
     }
     if (state.used > 0) {
       throw new ApiError(
         402,
-        `Your free play is done. A retry costs ${RETRY_PRICE_ETB} ETB.`,
+        `Your free play is done. A retry costs ${settings.quizRetryPriceEtb} ETB.`,
         "PAYMENT_REQUIRED",
-        { priceEtb: RETRY_PRICE_ETB, playsUsed: state.used, maxPlays: MAX_PLAYS_PER_DAY },
+        {
+          priceEtb: settings.quizRetryPriceEtb,
+          playsUsed: state.used,
+          maxPlays: settings.quizPlaysPerDay,
+        },
       );
     }
 
-    const questions = await dailyQuestions(keys.day, 0);
+    const questions = await dailyQuestions(keys.day, 0, settings.quizQuestionsPerDay);
     const attempt = await prisma.quizAttempt.create({
       data: {
         userId: req.userId!,
@@ -292,20 +299,21 @@ quizRouter.post(
   validate(retrySchema),
   asyncHandler(async (req, res) => {
     const keys = periodKeys();
+    const settings = await getAppSettings();
     const state = await playsToday(req.userId!, keys.day);
     const { method, reference } = req.body as z.infer<typeof retrySchema>;
 
     if (state.active) throw ApiError.conflict("Finish the play you already started before paying for another one");
-    if (state.used >= MAX_PLAYS_PER_DAY) {
+    if (state.used >= settings.quizPlaysPerDay) {
       throw new ApiError(
         429,
-        `You have used all ${MAX_PLAYS_PER_DAY} plays for today. Retries reopen after midnight (East Africa Time).`,
+        `You have used all ${settings.quizPlaysPerDay} plays for today. Retries reopen after midnight (East Africa Time).`,
         "DAILY_LIMIT_REACHED",
-        { maxPlays: MAX_PLAYS_PER_DAY, playsUsed: state.used },
+        { maxPlays: settings.quizPlaysPerDay, playsUsed: state.used },
       );
     }
 
-    const questions = await dailyQuestions(keys.day, state.used);
+    const questions = await dailyQuestions(keys.day, state.used, settings.quizQuestionsPerDay);
     const { attempt, payment } = await prisma.$transaction(async (tx) => {
       const created = await tx.quizAttempt.create({
         data: {
@@ -326,7 +334,7 @@ quizRouter.post(
           attemptId: created.id,
           day: keys.day,
           playIndex: created.playIndex,
-          amountEtb: RETRY_PRICE_ETB,
+          amountEtb: settings.quizRetryPriceEtb,
           method,
           reference: reference ? reference : null,
         },
@@ -347,6 +355,24 @@ quizRouter.post(
   }),
 );
 
+const telemetrySchema = z.object({
+  focusLostCount: z.number().int().min(0).max(500).optional(),
+  focusLostMs: z.number().int().min(0).max(3_600_000).optional(),
+  pasteCount: z.number().int().min(0).max(500).optional(),
+  copyCount: z.number().int().min(0).max(500).optional(),
+  interactions: z
+    .array(
+      z.object({
+        questionId: z.string().min(1).max(64),
+        ms: z.number().int().min(0).max(3_600_000).optional(),
+        changes: z.number().int().min(0).max(1000).optional(),
+        hiddenMs: z.number().int().min(0).max(3_600_000).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+
 const submitSchema = z.object({
   answers: z
     .array(
@@ -356,7 +382,10 @@ const submitSchema = z.object({
         answer: z.union([z.number().int().min(0), z.array(z.number().int().min(0))]),
       }),
     )
-    .max(QUESTIONS_PER_DAY),
+    .max(MAX_QUESTIONS),
+  // Browser-side interaction evidence. Optional: the speed and history checks
+  // still run when a client does not send it.
+  telemetry: telemetrySchema.optional(),
 });
 
 quizRouter.post(
@@ -365,19 +394,20 @@ quizRouter.post(
   validate(submitSchema),
   asyncHandler(async (req, res) => {
     const keys = periodKeys();
-    const { answers } = req.body as z.infer<typeof submitSchema>;
+    const { answers, telemetry } = req.body as z.infer<typeof submitSchema>;
     const attempt = await prisma.quizAttempt.findFirst({
       where: { userId: req.userId!, day: keys.day, completedAt: null },
       orderBy: { playIndex: "desc" },
     });
     if (!attempt) throw ApiError.badRequest("Start today's challenge before submitting");
 
+    const settings = await getAppSettings();
     const durationMs = Date.now() - attempt.startedAt.getTime();
-    const timedOut = durationMs > TIME_LIMIT_MS + 5000;
+    const timedOut = durationMs > settings.quizTimeLimitSeconds * 1000 + 5000;
 
     const questions = await prisma.quizQuestion.findMany({
       where: { id: { in: attempt.questionIds } },
-      select: { id: true, type: true, correctIndex: true, matchPairs: true, matchOptions: true },
+      select: { id: true, prompt: true, type: true, correctIndex: true, matchPairs: true, matchOptions: true },
     });
     const byId = new Map(questions.map((q) => [q.id, q]));
 
@@ -414,6 +444,54 @@ quizRouter.post(
         completedAt: new Date(),
       },
     });
+
+    // Security review of the play. Monitoring must never block a submission, so
+    // a failure here is logged instead of failing the member's request.
+    try {
+      const history = await prisma.quizAttempt.findMany({
+        where: { userId: req.userId!, completedAt: { not: null }, id: { not: attempt.id } },
+        orderBy: { completedAt: "desc" },
+        take: 20,
+        select: { score: true, correctCount: true, totalQuestions: true, durationMs: true, completedAt: true },
+      });
+      const report = assessQuizAttempt({
+        questions: graded.map((row) => {
+          const question = byId.get(row.questionId);
+          return {
+            id: row.questionId,
+            prompt: question?.prompt ?? "Question no longer in the pool",
+            type: question?.type ?? "CHOICE",
+            correct: row.correct,
+          };
+        }),
+        durationMs,
+        score,
+        telemetry: telemetry as RawTelemetry | undefined,
+        history,
+      });
+      await prisma.quizIntegrityReport.upsert({
+        where: { attemptId: attempt.id },
+        create: {
+          attemptId: attempt.id,
+          userId: req.userId!,
+          day: attempt.day,
+          riskScore: report.score,
+          level: report.level,
+          signals: sanitizedTelemetry(telemetry as RawTelemetry | undefined),
+          reasons: report.reasons as unknown as Prisma.InputJsonValue,
+          interactions: report.interactions as unknown as Prisma.InputJsonValue,
+        },
+        update: {
+          riskScore: report.score,
+          level: report.level,
+          signals: sanitizedTelemetry(telemetry as RawTelemetry | undefined),
+          reasons: report.reasons as unknown as Prisma.InputJsonValue,
+          interactions: report.interactions as unknown as Prisma.InputJsonValue,
+        },
+      });
+    } catch (error) {
+      logger.warn(`Quiz integrity report failed for attempt ${attempt.id}: ${(error as Error).message}`);
+    }
 
     res.json({
       score: updated.score,

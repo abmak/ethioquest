@@ -5,6 +5,7 @@ import { asyncHandler } from "../lib/async-handler";
 import { ApiError } from "../lib/errors";
 import { requireAuth } from "../middleware/auth";
 import { validate } from "../middleware/validate";
+import { memberLabel, notify } from "../lib/notify";
 
 export const experiencesRouter = Router();
 
@@ -36,16 +37,118 @@ async function loadPost(id: string) {
   return post;
 }
 
-/** Newest-first feed with cursor pagination. */
+/** Newest-first feed with cursor pagination. `feed` narrows it: latest shows
+ * every story, following only the members the viewer follows, and foryou
+ * lifts followed authors and the viewer's own region to the top. */
+const FEEDS = ["latest", "following", "foryou"] as const;
+type Feed = (typeof FEEDS)[number];
+
+/** One round trip for the viewer's like, follow and save state on a page. */
+async function viewerState(viewerId: string | undefined, page: { id: string; authorId: string }[]) {
+  if (!viewerId || page.length === 0) {
+    return { liked: new Set<string>(), followed: new Set<string>(), saved: new Set<string>() };
+  }
+  const [likes, follows, saves] = await Promise.all([
+    prisma.experienceLike.findMany({
+      where: { userId: viewerId, postId: { in: page.map((p) => p.id) } },
+      select: { postId: true },
+    }),
+    prisma.follow.findMany({
+      where: { followerId: viewerId, followingId: { in: page.map((p) => p.authorId) } },
+      select: { followingId: true },
+    }),
+    prisma.bookmark.findMany({
+      where: { userId: viewerId, targetType: "STORY", targetId: { in: page.map((p) => p.id) } },
+      select: { targetId: true },
+    }),
+  ]);
+  return {
+    liked: new Set(likes.map((l) => l.postId)),
+    followed: new Set(follows.map((f) => f.followingId)),
+    saved: new Set(saves.map((s) => s.targetId)),
+  };
+}
+
+/**
+ * Personalised order for the home feed: a followed author is worth more than a
+ * story from the member's own region, and a story people already react to gets
+ * a small lift. The pool is the recent 200 stories, so this stays one query on
+ * a busy hub and newest-first breaks every tie.
+ */
+async function forYouFeed(viewerId: string, limit: number, region?: string) {
+  const [me, follows, rows] = await Promise.all([
+    prisma.user.findUnique({ where: { id: viewerId }, select: { region: true } }),
+    prisma.follow.findMany({ where: { followerId: viewerId }, select: { followingId: true } }),
+    prisma.experiencePost.findMany({
+      where: { deletedAt: null, ...(region ? { region } : {}) },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 200,
+      include: { author: { select: authorSelect } },
+    }),
+  ]);
+  const following = new Set(follows.map((f) => f.followingId));
+  const myRegion = me?.region?.trim().toLowerCase() || null;
+
+  const page = rows
+    .map((post) => {
+      let score = 0;
+      if (following.has(post.authorId)) score += 3;
+      if (myRegion && post.region.trim().toLowerCase() === myRegion) score += 2;
+      if (post.likeCount + post.commentCount >= 3) score += 1;
+      return { post, score };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.post.createdAt.getTime() - a.post.createdAt.getTime(),
+    )
+    .slice(0, limit)
+    .map((entry) => entry.post);
+
+  const state = await viewerState(viewerId, page);
+  return {
+    feed: "foryou" as const,
+    posts: page.map((p) => ({
+      ...p,
+      likedByMe: state.liked.has(p.id),
+      savedByMe: state.saved.has(p.id),
+      author: { ...p.author, followedByMe: state.followed.has(p.authorId) },
+    })),
+    nextCursor: null,
+  };
+}
+
 experiencesRouter.get(
   "/",
   asyncHandler(async (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 20, 50);
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
     const region = typeof req.query.region === "string" && req.query.region ? req.query.region : undefined;
+    const requested = FEEDS.includes(req.query.feed as Feed) ? (req.query.feed as Feed) : "latest";
+    const viewerId = req.userId;
+    // Both personal feeds need an account; a visitor gets the plain list.
+    const feed: Feed = viewerId ? requested : "latest";
+
+    if (feed === "foryou") {
+      res.json(await forYouFeed(viewerId!, limit, region));
+      return;
+    }
+
+    const followedIds =
+      feed === "following"
+        ? (
+            await prisma.follow.findMany({
+              where: { followerId: viewerId! },
+              select: { followingId: true },
+            })
+          ).map((f) => f.followingId)
+        : undefined;
 
     const rows = await prisma.experiencePost.findMany({
-      where: { deletedAt: null, ...(region ? { region } : {}) },
+      where: {
+        deletedAt: null,
+        ...(region ? { region } : {}),
+        ...(followedIds ? { authorId: { in: followedIds } } : {}),
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -53,37 +156,15 @@ experiencesRouter.get(
     });
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
-
-    const viewerId = req.userId;
-    const liked = viewerId
-      ? new Set(
-          (
-            await prisma.experienceLike.findMany({
-              where: { userId: viewerId, postId: { in: page.map((p) => p.id) } },
-              select: { postId: true },
-            })
-          ).map((l) => l.postId),
-        )
-      : new Set<string>();
-
-    // The viewer's follow state travels with each story, so every author row
-    // can show Follow or Following without another round trip.
-    const followed = viewerId
-      ? new Set(
-          (
-            await prisma.follow.findMany({
-              where: { followerId: viewerId, followingId: { in: page.map((p) => p.authorId) } },
-              select: { followingId: true },
-            })
-          ).map((f) => f.followingId),
-        )
-      : new Set<string>();
+    const state = await viewerState(viewerId, page);
 
     res.json({
+      feed,
       posts: page.map((p) => ({
         ...p,
-        likedByMe: liked.has(p.id),
-        author: { ...p.author, followedByMe: followed.has(p.authorId) },
+        likedByMe: state.liked.has(p.id),
+        savedByMe: state.saved.has(p.id),
+        author: { ...p.author, followedByMe: state.followed.has(p.authorId) },
       })),
       nextCursor: hasMore ? page[page.length - 1].id : null,
     });
@@ -106,7 +187,7 @@ experiencesRouter.get(
       },
     });
     if (!post) throw ApiError.notFound("Experience not found");
-    const [likedByMe, followedByMe] = req.userId
+    const [likedByMe, followedByMe, savedByMe] = req.userId
       ? await Promise.all([
           prisma.experienceLike.findUnique({
             where: { postId_userId: { postId: post.id, userId: req.userId } },
@@ -114,10 +195,24 @@ experiencesRouter.get(
           prisma.follow.findUnique({
             where: { followerId_followingId: { followerId: req.userId, followingId: post.authorId } },
           }),
+          prisma.bookmark.findUnique({
+            where: {
+              userId_targetType_targetId: {
+                userId: req.userId,
+                targetType: "STORY",
+                targetId: post.id,
+              },
+            },
+          }),
         ])
-      : [null, null];
+      : [null, null, null];
     res.json({
-      post: { ...post, likedByMe: Boolean(likedByMe), author: { ...post.author, followedByMe: Boolean(followedByMe) } },
+      post: {
+        ...post,
+        likedByMe: Boolean(likedByMe),
+        savedByMe: Boolean(savedByMe),
+        author: { ...post.author, followedByMe: Boolean(followedByMe) },
+      },
     });
   }),
 );
@@ -195,6 +290,17 @@ experiencesRouter.post(
       await tx.experiencePost.update({ where: { id: post.id }, data: { likeCount: { increment: 1 } } });
       return true;
     });
+    if (created && post.authorId !== req.userId) {
+      const actor = await memberLabel(req.userId!);
+      await notify({
+        userId: post.authorId,
+        actorId: req.userId,
+        kind: "LIKE",
+        title: `${actor} liked your story`,
+        body: post.title,
+        link: `/experiences/${post.id}`,
+      });
+    }
     const fresh = await prisma.experiencePost.findUniqueOrThrow({ where: { id: post.id } });
     res.json({ liked: true, likeCount: fresh.likeCount, changed: created });
   }),
@@ -233,6 +339,16 @@ experiencesRouter.post(
       await tx.experiencePost.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
       return created;
     });
+    if (post.authorId !== req.userId) {
+      await notify({
+        userId: post.authorId,
+        actorId: req.userId,
+        kind: "COMMENT",
+        title: `${comment.author.displayName} commented on your story`,
+        body: body.slice(0, 160),
+        link: `/experiences/${post.id}`,
+      });
+    }
     res.status(201).json({ comment });
   }),
 );

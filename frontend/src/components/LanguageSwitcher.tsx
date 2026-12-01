@@ -52,16 +52,21 @@ export function LanguageSwitcher({
         aria-label={t("common.selectLanguage", "Select language")}
         className={cn(
           "inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/90 text-xs font-semibold text-muted backdrop-blur transition hover:border-brand-500/40 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-          compact ? "h-9 px-2.5" : "h-10 px-3",
+          compact ? "h-9 px-2.5" : "h-9 px-2 sm:h-10 sm:px-3",
         )}
       >
-        <Globe className="h-4 w-4 text-brand-700 dark:text-brand-300" />
-        <span className="text-sm">{currentLanguage.flag}</span>
+        <Globe className="h-4 w-4 shrink-0 text-brand-700 dark:text-brand-300" />
+        <span className="hidden text-sm sm:inline">{currentLanguage.flag}</span>
         <span className={cn("font-medium", currentLanguage.fontClass)}>
-          {compact ? currentLanguage.code.toUpperCase() : currentLanguage.nativeName}
+          {/* Phones keep the header on one line: the code alone says enough. */}
+          <span className={compact ? "inline" : "sm:hidden"}>{currentLanguage.code.toUpperCase()}</span>
+          {!compact && <span className="hidden sm:inline">{currentLanguage.nativeName}</span>}
         </span>
         <ChevronDown
-          className={cn("h-3.5 w-3.5 text-muted transition-transform duration-200", open && "rotate-180")}
+          className={cn(
+            "hidden h-3.5 w-3.5 text-muted transition-transform duration-200 sm:block",
+            open && "rotate-180",
+          )}
         />
       </button>
 

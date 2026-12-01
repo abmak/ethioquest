@@ -17,6 +17,10 @@ import {
 } from "../lib/prizes";
 import { adminExtrasRouter } from "./admin-extras";
 import { adminControlRouter } from "./admin-control";
+import { adminIntegrityRouter } from "./admin-integrity";
+import { adminOpsRouter } from "./admin-ops";
+import { adminReportsRouter } from "./admin-reports";
+import { notify } from "../lib/notify";
 import { memberTotalsForPeriod, periodKeys } from "./quiz";
 
 export const adminRouter = Router();
@@ -25,7 +29,12 @@ export const adminRouter = Router();
 // edited built-in role changes access immediately without a restart.
 adminRouter.use(requireAuth);
 adminRouter.use(adminExtrasRouter);
+// Before the control router, so /users/export and /users/bulk are not read as
+// a member id by GET /users/:id.
+adminRouter.use(adminOpsRouter);
+adminRouter.use(adminReportsRouter);
 adminRouter.use(adminControlRouter);
+adminRouter.use(adminIntegrityRouter);
 
 const prizePeriodSchema = z.enum(["DAILY", "WEEKLY", "MONTHLY"]);
 
@@ -265,6 +274,17 @@ adminRouter.post(
       orderBy: { rank: "asc" },
       include: { user: { select: { username: true, displayName: true, email: true } } },
     });
+    await Promise.all(
+      awards.map((award) =>
+        notify({
+          userId: award.userId,
+          kind: "PRIZE",
+          title: `You won ${award.name}`,
+          body: `Rank ${award.rank} for the ${period.toLowerCase()} period ${key}.`,
+          link: "/quiz",
+        }),
+      ),
+    );
     await recordAudit(req, {
       action: "prize.finalise",
       targetType: "period",
@@ -678,6 +698,13 @@ adminRouter.post(
         imageUrl: input.imageUrl?.trim() || null,
       },
       include: { user: { select: { username: true, displayName: true, email: true } } },
+    });
+    await notify({
+      userId: award.userId,
+      kind: "PRIZE",
+      title: `You won ${award.name}`,
+      body: `A prize was awarded to your account for ${period.toLowerCase()} ${key}.`,
+      link: "/quiz",
     });
     await recordAudit(req, {
       action: "prize.award",

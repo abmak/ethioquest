@@ -77,7 +77,20 @@ travelRouter.get(
       },
     });
     if (!destination) throw ApiError.notFound("Destination not found");
-    res.json({ destination });
+    const savedByMe = req.userId
+      ? Boolean(
+          await prisma.bookmark.findUnique({
+            where: {
+              userId_targetType_targetId: {
+                userId: req.userId,
+                targetType: "DESTINATION",
+                targetId: destination.id,
+              },
+            },
+          }),
+        )
+      : false;
+    res.json({ destination: { ...destination, savedByMe } });
   }),
 );
 

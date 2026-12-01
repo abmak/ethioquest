@@ -23,6 +23,18 @@ const envSchema = z.object({
   // Where member photos are stored, relative to the API's working directory.
   UPLOAD_DIR: z.string().default("uploads"),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().max(25).default(6),
+  // Public address of the web app, used for links in emails. Falls back to the
+  // client origin when unset.
+  APP_URL: z.string().optional().default(""),
+  // Transactional email (Resend). Without both values, email is logged locally
+  // and skipped in production, and reset links are shown to the developer.
+  RESEND_API_KEY: z.string().optional().default(""),
+  EMAIL_FROM: z.string().optional().default(""),
+  // Web Push credentials. Without a key pair, in-app alerts still work and the
+  // push endpoints report that push is not configured.
+  VAPID_PUBLIC_KEY: z.string().optional().default(""),
+  VAPID_PRIVATE_KEY: z.string().optional().default(""),
+  VAPID_SUBJECT: z.string().optional().default("mailto:support@ethioquest.local"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -43,6 +55,9 @@ const extraOrigins = env.CORS_EXTRA_ORIGINS.split(",")
   .filter(Boolean);
 
 export const allowedOrigins = Array.from(new Set([env.CLIENT_ORIGIN, ...extraOrigins]));
+
+/** Public app origin without a trailing slash, for links inside emails. */
+export const appUrl = (env.APP_URL || env.CLIENT_ORIGIN).replace(/\/$/, "");
 
 export const cookieSecure =
   env.COOKIE_SECURE === undefined || env.COOKIE_SECURE === ""

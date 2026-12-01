@@ -1,15 +1,43 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Camera, Heart, ImagePlus, MapPin, MessageCircle, Sparkles, Star, Trash2, X } from "lucide-react";
-import { Button, Card, EmptyState, PageLoader, SectionHeading } from "../components/ui";
+import {
+  ArrowRight,
+  Camera,
+  Expand,
+  Flag,
+  Heart,
+  ImagePlus,
+  MapPin,
+  MessageCircle,
+  Sparkles,
+  Star,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import { Button, Card, EmptyState, Modal, PageLoader, SectionHeading } from "../components/ui";
+import { CardGridSkeleton } from "../components/Skeletons";
+import { Lightbox } from "../components/Lightbox";
+import { Segmented } from "../components/Segmented";
+import { SaveButton } from "../components/SaveButton";
 import { api, apiError } from "../lib/api";
+import { toast } from "../lib/toast";
+import { tt } from "../lib/i18n";
 import { cn, timeAgo } from "../lib/utils";
 import { useAuth } from "../store/auth";
 import { Avatar, FollowButton } from "./Social";
-import type { ExperienceComment, ExperienceDetail, ExperiencePost, UploadedPhoto } from "../types";
+import type { ExperienceComment, ExperienceDetail, ExperiencePost, UploadedPhoto, ReportReason } from "../types";
+
+const REPORT_REASONS: { value: ReportReason; label: string }[] = [
+  { value: "SPAM", label: "Spam or advertising" },
+  { value: "HARASSMENT", label: "Harassment or hate" },
+  { value: "MISINFORMATION", label: "False information" },
+  { value: "INAPPROPRIATE", label: "Inappropriate content" },
+  { value: "OTHER", label: "Something else" },
+];
 
 const FIELD =
-  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base outline-none focus:border-rose-400 focus:ring-4 focus:ring-rose-400/10";
+  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10";
 
 function AuthorRow({ author, time }: { author: ExperiencePost["author"]; time: string }) {
   const { user } = useAuth();
@@ -19,7 +47,7 @@ function AuthorRow({ author, time }: { author: ExperiencePost["author"]; time: s
         <Avatar name={author.displayName} src={author.avatarUrl} size="sm" />
       </Link>
       <div className="min-w-0 flex-1">
-        <Link to={`/u/${author.username}`} className="block truncate text-sm font-bold text-ink hover:text-rose-600">
+        <Link to={`/u/${author.username}`} className="block truncate text-sm font-bold text-ink hover:text-brand-700">
           {author.displayName}
         </Link>
         <p className="truncate text-xs text-muted">@{author.username} · {time}</p>
@@ -33,29 +61,44 @@ function AuthorRow({ author, time }: { author: ExperiencePost["author"]; time: s
 
 function PostCard({ post }: { post: ExperiencePost }) {
   const image = post.imageUrls[0];
+  const [photo, setPhoto] = useState<number | null>(null);
   return (
-    <Card className="card-interactive flex h-full flex-col overflow-hidden p-0">
+    <Card className="card-interactive group flex h-full flex-col overflow-hidden p-0">
       <div className="p-4 pb-3">
         <AuthorRow author={post.author} time={timeAgo(post.createdAt)} />
       </div>
 
-      <Link to={`/experiences/${post.id}`} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+      <div className="relative">
         {image ? (
-          <div className="relative">
-            <img src={image} alt="" loading="lazy" className="aspect-[16/10] w-full object-cover" />
+          // The photo opens the viewer; the headline below opens the story.
+          <button
+            type="button"
+            onClick={() => setPhoto(0)}
+            className="relative block w-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            aria-label={`View ${post.imageUrls.length} photo${post.imageUrls.length === 1 ? "" : "s"} from ${post.title}`}
+          >
+            <img src={image} alt="" loading="lazy" className="img-zoom aspect-[16/10] w-full object-cover" />
+            <span className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[11px] font-bold text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
+              <Expand className="h-3 w-3" aria-hidden /> View
+            </span>
             {post.imageUrls.length > 1 && (
               <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[11px] font-bold text-white backdrop-blur">
                 <Camera className="h-3 w-3" aria-hidden /> {post.imageUrls.length}
               </span>
             )}
-          </div>
+          </button>
         ) : (
           <div className="flex aspect-[16/10] w-full items-center justify-center bg-gradient-to-br from-leaf-500 via-leaf-400 to-leaf-300">
             <Sparkles className="h-10 w-10 text-white/85" aria-hidden />
           </div>
         )}
+      </div>
 
-        <div className="flex flex-col gap-2 p-4">
+      <Link
+        to={`/experiences/${post.id}`}
+        className="flex flex-col gap-2 p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      >
+        <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
             <span className="flex items-center gap-1 rounded-full bg-leaf-50 px-2 py-1 text-leaf-800 dark:bg-leaf-500/10 dark:text-leaf-200">
               <MapPin className="h-3 w-3" aria-hidden /> {post.destinationName}
@@ -72,6 +115,14 @@ function PostCard({ post }: { post: ExperiencePost }) {
         </div>
       </Link>
 
+      <Lightbox
+        images={post.imageUrls}
+        index={photo}
+        onIndex={setPhoto}
+        onClose={() => setPhoto(null)}
+        alt={post.title}
+      />
+
       <div className="mt-auto flex items-center gap-4 border-t border-line px-4 py-3 text-sm text-muted">
         <span className="flex items-center gap-1.5">
           <Heart className={post.likedByMe ? "h-4 w-4 fill-rose-500 text-rose-500" : "h-4 w-4"} aria-hidden />
@@ -81,29 +132,107 @@ function PostCard({ post }: { post: ExperiencePost }) {
           <MessageCircle className="h-4 w-4" aria-hidden />
           {post.commentCount}
         </span>
-        <Link
-          to={`/messages/${post.author.id}`}
-          className="ml-auto flex items-center gap-1.5 text-xs font-bold text-leaf-700 hover:underline dark:text-leaf-300"
-        >
-          <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-          Message
-        </Link>
+        <span className="ml-auto flex items-center gap-2">
+          <SaveButton targetType="STORY" targetId={post.id} initial={post.savedByMe} />
+          <Link
+            to={`/messages/${post.author.id}`}
+            className="flex items-center gap-1.5 text-xs font-bold text-leaf-700 hover:underline dark:text-leaf-300"
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+            Message
+          </Link>
+        </span>
       </div>
     </Card>
   );
 }
 
+/** The newest trip, blown up above the grid so the feed opens on a person. */
+function SpotlightCard({ post }: { post: ExperiencePost }) {
+  const [photo, setPhoto] = useState<number | null>(null);
+  const image = post.imageUrls[0];
+
+  return (
+    <Card className="group overflow-hidden border-brand-200/70 p-0 dark:border-brand-400/20">
+      <Lightbox
+        images={post.imageUrls}
+        index={photo}
+        onIndex={setPhoto}
+        onClose={() => setPhoto(null)}
+        alt={post.title}
+      />
+      <div className="grid sm:grid-cols-[1.1fr_1fr]">
+        <div className="relative min-h-[13rem] overflow-hidden bg-gradient-to-br from-leaf-600 via-leaf-500 to-brand-700">
+          {image ? (
+            <button
+              type="button"
+              onClick={() => setPhoto(0)}
+              className="absolute inset-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+              aria-label={`View photos from ${post.title}`}
+            >
+              <img src={image} alt="" className="img-zoom h-full w-full object-cover" loading="lazy" />
+            </button>
+          ) : (
+            <Sparkles className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-white/80" aria-hidden />
+          )}
+          <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/92 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-brand-800 shadow-sm">
+            <Sparkles className="h-3 w-3" aria-hidden /> Featured trip
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3 p-5">
+          <AuthorRow author={post.author} time={timeAgo(post.createdAt)} />
+          <Link
+            to={`/experiences/${post.id}`}
+            className="focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <h2 className="font-display text-xl font-bold leading-snug text-ink hover:text-brand-800 dark:hover:text-brand-200">
+              {post.title}
+            </h2>
+          </Link>
+          <p className="line-clamp-3 text-sm leading-relaxed text-muted">{post.body}</p>
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
+              <MapPin className="h-3.5 w-3.5 text-brand-600 dark:text-brand-300" aria-hidden /> {post.destinationName}
+            </span>
+            <Link
+              to={`/experiences/${post.id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              Read the story <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** The three ways into the story feed, in the order the tabs show them. */
+const FEEDS = [
+  { value: "foryou", label: "For you" },
+  { value: "following", label: "Following" },
+  { value: "latest", label: "Discover" },
+] as const;
+type FeedValue = (typeof FEEDS)[number]["value"];
+
 export function ExperiencesPage() {
   const { user } = useAuth();
+  const [feed, setFeed] = useState<FeedValue>("foryou");
   const [posts, setPosts] = useState<ExperiencePost[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The first real photograph in the feed becomes the hero backdrop.
+  const heroPhoto = posts?.find((post) => post.imageUrls.length > 0)?.imageUrls[0];
 
   useEffect(() => {
     let cancelled = false;
+    setPosts(null);
+    setNextCursor(null);
+    setError(null);
     api
-      .get<{ posts: ExperiencePost[]; nextCursor: string | null }>("/api/experiences")
+      .get<{ posts: ExperiencePost[]; nextCursor: string | null }>("/api/experiences", { params: { feed } })
       .then((res) => {
         if (cancelled) return;
         setPosts(res.data.posts);
@@ -115,14 +244,14 @@ export function ExperiencesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [feed]);
 
   const loadMore = async () => {
     if (!nextCursor) return;
     setLoadingMore(true);
     try {
       const res = await api.get<{ posts: ExperiencePost[]; nextCursor: string | null }>("/api/experiences", {
-        params: { cursor: nextCursor },
+        params: { cursor: nextCursor, feed },
       });
       setPosts((current) => [...(current ?? []), ...res.data.posts]);
       setNextCursor(res.data.nextCursor);
@@ -135,8 +264,14 @@ export function ExperiencesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="hero-mesh rounded-3xl p-6 text-white shadow-lift sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="hero-mesh relative overflow-hidden rounded-3xl p-6 text-white shadow-lift sm:p-8">
+        {heroPhoto && (
+          <>
+            <img src={heroPhoto} alt="" className="hero-photo" aria-hidden loading="lazy" />
+            <div className="hero-photo-veil" aria-hidden />
+          </>
+        )}
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="kicker text-white/80">Share my experience</p>
             <h1 className="mt-1 font-display text-2xl font-extrabold sm:text-4xl">Stories from the road</h1>
@@ -147,7 +282,7 @@ export function ExperiencesPage() {
           </div>
           {user && (
             <Link to="/experiences/new">
-              <Button className="bg-white/95 text-rose-700 shadow-lg hover:bg-white">
+              <Button variant="secondary" className="bg-white text-brand-800 shadow-lg hover:bg-leaf-50 hover:text-brand-900">
                 <Camera className="h-4 w-4" aria-hidden />
                 Share a trip
               </Button>
@@ -156,15 +291,49 @@ export function ExperiencesPage() {
         </div>
       </div>
 
-      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
-      {!posts && !error && <PageLoader />}
+      {/* Feed switcher: for-you is the default, but any member can fall back to
+          the people they follow or the whole hub at any time. */}
+      <Segmented
+        items={FEEDS.map((tab) => ({ value: tab.value, label: tt(tab.label) }))}
+        value={feed}
+        onChange={setFeed}
+        ariaLabel="Story feed"
+      />
 
-      {posts && posts.length === 0 && (
+      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      {!posts && !error && <CardGridSkeleton count={4} columns="sm:grid-cols-2" />}
+
+      {posts && posts.length === 0 && feed === "following" && (
+        <EmptyState
+          icon={Users}
+          title={tt("Nothing from the people you follow yet")}
+          description={tt("Follow a few travellers and their stories will show up here.")}
+          action={
+            <Link to="/people">
+              <Button variant="secondary">{tt("Find people")}</Button>
+            </Link>
+          }
+        />
+      )}
+      {posts && posts.length === 0 && feed === "foryou" && (
+        <EmptyState
+          icon={Sparkles}
+          title={tt("Your feed is still quiet")}
+          description={tt("Follow travellers or add your region in your account so we can choose stories for you.")}
+          action={
+            <Link to="/account">
+              <Button variant="secondary">{tt("Add your region")}</Button>
+            </Link>
+          }
+        />
+      )}
+      {posts && posts.length === 0 && feed === "latest" && (
         <EmptyState icon={Sparkles} title="No experiences yet" description="Be the first to share a trip with photos." />
       )}
 
       {posts && posts.length > 0 && (
         <>
+          {feed !== "following" && posts.length > 1 && <SpotlightCard post={posts[0]} />}
           <ul className="grid gap-5 sm:grid-cols-2">
             {posts.map((post) => (
               <li key={post.id}>
@@ -261,7 +430,7 @@ function PhotoPicker({
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-rose-300 bg-rose-50/60 text-[11px] font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-200"
+            className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-brand-300 bg-brand-50/60 text-[11px] font-bold text-brand-700 transition hover:border-brand-400 hover:bg-brand-50 disabled:opacity-60 dark:border-brand-400/30 dark:bg-brand-500/10 dark:text-brand-200"
           >
             <ImagePlus className="h-5 w-5" aria-hidden />
             {busy ? "Uploading" : "Add photo"}
@@ -306,6 +475,7 @@ export function NewExperiencePage() {
         travelDate: form.travelDate ? new Date(form.travelDate).toISOString() : null,
         imageUrls: photos.map((photo) => photo.url),
       });
+      toast.success("Story published");
       navigate(`/experiences/${res.data.post.id}`);
     } catch (err) {
       setError(apiError(err));
@@ -385,7 +555,7 @@ export function NewExperiencePage() {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <Card className="flex flex-col gap-3 border-t-4 border-t-rose-400 p-5">
+          <Card className="flex flex-col gap-3 border-t-4 border-t-brand-600 p-5">
             <PhotoPicker photos={photos} onChange={setPhotos} />
           </Card>
 
@@ -414,6 +584,12 @@ export function ExperienceDetailPage() {
   const [draft, setDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{ type: "STORY" | "COMMENT"; id: string } | null>(null);
+  const [reportReason, setReportReason] = useState<ReportReason>("INAPPROPRIATE");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -478,11 +654,33 @@ export function ExperienceDetailPage() {
     }
   };
 
+  const submitReport = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!reportTarget) return;
+    setReportBusy(true);
+    setReportMsg(null);
+    try {
+      await api.post("/api/reports", {
+        targetType: reportTarget.type,
+        targetId: reportTarget.id,
+        reason: reportReason,
+        details: reportDetails.trim() || null,
+      });
+      setReportTarget(null);
+      setReportDetails("");
+      setReportMsg("Thanks — our team will review this.");
+    } catch (err) {
+      setReportMsg(apiError(err, "Could not send the report."));
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
   if (error && !post) {
     return (
       <div className="flex flex-col items-start gap-3">
         <p role="alert" className="text-sm text-rose-600">{error}</p>
-        <Link to="/experiences" className="text-sm font-semibold text-rose-600">Back to experiences</Link>
+        <Link to="/experiences" className="text-sm font-semibold text-brand-700">Back to experiences</Link>
       </div>
     );
   }
@@ -492,11 +690,29 @@ export function ExperienceDetailPage() {
 
   return (
     <article className="flex flex-col gap-5">
-      <Link to="/experiences" className="text-sm font-semibold text-rose-600 dark:text-rose-300">← All experiences</Link>
+      <Link to="/experiences" className="text-sm font-semibold text-brand-700 dark:text-brand-300">← All experiences</Link>
 
-      <Card className="overflow-hidden p-0">
+      <Lightbox
+        images={post.imageUrls}
+        index={photo}
+        onIndex={setPhoto}
+        onClose={() => setPhoto(null)}
+        alt={post.title}
+      />
+
+      <Card className="group overflow-hidden p-0">
         {post.imageUrls[0] ? (
-          <img src={post.imageUrls[0]} alt="" className="aspect-[16/8] w-full object-cover" />
+          <button
+            type="button"
+            onClick={() => setPhoto(0)}
+            className="relative block w-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+            aria-label="Open the photo viewer"
+          >
+            <img src={post.imageUrls[0]} alt="" className="img-zoom aspect-[16/8] w-full object-cover" />
+            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
+              <Expand className="h-3.5 w-3.5" aria-hidden /> {post.imageUrls.length}
+            </span>
+          </button>
         ) : (
           <div className="flex aspect-[16/8] w-full items-center justify-center bg-gradient-to-br from-leaf-500 via-leaf-400 to-leaf-300">
             <Sparkles className="h-12 w-12 text-white/85" aria-hidden />
@@ -537,13 +753,28 @@ export function ExperienceDetailPage() {
 
           {post.imageUrls.length > 1 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {post.imageUrls.slice(1).map((image) => (
-                <img key={image} src={image} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover" />
+              {post.imageUrls.slice(1).map((image, index) => (
+                <button
+                  key={image}
+                  type="button"
+                  onClick={() => setPhoto(index + 1)}
+                  className="group overflow-hidden rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  aria-label={`Open photo ${index + 2}`}
+                >
+                  <img src={image} alt="" loading="lazy" className="img-zoom aspect-square w-full object-cover" />
+                </button>
               ))}
             </div>
           )}
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <SaveButton
+              targetType="STORY"
+              targetId={post.id}
+              initial={post.savedByMe}
+              label
+              className="min-h-10 px-4 text-sm"
+            />
             <button
               type="button"
               onClick={() => void toggleLike()}
@@ -553,18 +784,35 @@ export function ExperienceDetailPage() {
                 "inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-bold transition disabled:opacity-60",
                 post.likedByMe
                   ? "bg-gradient-to-r from-leaf-700 to-leaf-600 text-white shadow-md"
-                  : "border border-line bg-surface text-ink hover:border-rose-300 hover:text-rose-600",
+                  : "border border-line bg-surface text-ink hover:border-brand-300 hover:text-brand-700",
               )}
             >
               <Heart className={post.likedByMe ? "h-4 w-4 fill-white" : "h-4 w-4"} aria-hidden />
               {post.likeCount} {post.likeCount === 1 ? "like" : "likes"}
             </button>
             <span className="text-sm text-muted">{post.commentCount} comments</span>
+            {user && user.id !== post.author.id && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReportMsg(null);
+                  setReportTarget({ type: "STORY", id: post.id });
+                }}
+                className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition hover:text-brand-700"
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden /> Report
+              </button>
+            )}
           </div>
         </div>
       </Card>
 
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      {reportMsg && (
+        <p role="status" className="rounded-xl bg-leaf-50 px-3 py-2 text-sm font-medium text-leaf-800 dark:bg-leaf-500/10 dark:text-leaf-200">
+          {reportMsg}
+        </p>
+      )}
 
       <section className="flex flex-col gap-3" aria-label="Comments">
         <h2 className="font-display text-lg font-bold">Comments ({post.commentCount})</h2>
@@ -585,7 +833,7 @@ export function ExperienceDetailPage() {
           </form>
         ) : (
           <p className="text-sm text-muted">
-            <Link to="/login" className="font-semibold text-rose-600">Sign in</Link> to comment.
+            <Link to="/login" className="font-semibold text-brand-700">Sign in</Link> to comment.
           </p>
         )}
 
@@ -598,11 +846,24 @@ export function ExperienceDetailPage() {
                   <span className="font-bold text-ink">{comment.author.displayName}</span>
                   <span className="flex items-center gap-2">
                     {timeAgo(comment.createdAt)}
+                    {user && user.id !== comment.author.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportMsg(null);
+                          setReportTarget({ type: "COMMENT", id: comment.id });
+                        }}
+                        className="text-muted hover:text-brand-700"
+                        aria-label="Report comment"
+                      >
+                        <Flag className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {(user?.id === comment.author.id || canModerate) && (
                       <button
                         type="button"
                         onClick={() => void removeComment(comment.id)}
-                        className="text-muted hover:text-rose-600"
+                        className="text-muted hover:text-brand-700"
                         aria-label="Delete comment"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -616,6 +877,40 @@ export function ExperienceDetailPage() {
           ))}
         </ul>
       </section>
+
+      <Modal open={Boolean(reportTarget)} onClose={() => setReportTarget(null)} title="Report to the team">
+        <form onSubmit={submitReport} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+            Reason
+            <select
+              value={reportReason}
+              onChange={(event) => setReportReason(event.target.value as ReportReason)}
+              className={FIELD}
+            >
+              {REPORT_REASONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+            What happened? (optional)
+            <textarea
+              maxLength={500}
+              rows={3}
+              value={reportDetails}
+              onChange={(event) => setReportDetails(event.target.value)}
+              placeholder="Add anything that helps the team decide."
+              className={FIELD}
+            />
+          </label>
+          <Button type="submit" loading={reportBusy}>
+            <Flag className="h-4 w-4" aria-hidden /> Send report
+          </Button>
+          <p className="text-[11px] text-muted">Only staff see this report, and your name is not shown to the person you report.</p>
+        </form>
+      </Modal>
     </article>
   );
 }

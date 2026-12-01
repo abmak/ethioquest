@@ -6,6 +6,13 @@ import { experiencesRouter } from "./experiences";
 import { adminRouter } from "./admin";
 import { mediaRouter } from "./media";
 import { socialRouter } from "./social";
+import { announcementsRouter } from "./announcements";
+import { accountRouter } from "./account";
+import { notificationsRouter } from "./notifications";
+import { reportsRouter } from "./reports";
+import { pushRouter } from "./push";
+import { searchRouter } from "./search";
+import { bookmarksRouter } from "./bookmarks";
 
 export const apiRouter = Router();
 
@@ -16,3 +23,10 @@ apiRouter.use("/experiences", experiencesRouter);
 apiRouter.use("/admin", adminRouter);
 apiRouter.use("/media", mediaRouter);
 apiRouter.use("/social", socialRouter);
+apiRouter.use("/announcements", announcementsRouter);
+apiRouter.use("/account", accountRouter);
+apiRouter.use("/notifications", notificationsRouter);
+apiRouter.use("/reports", reportsRouter);
+apiRouter.use("/push", pushRouter);
+apiRouter.use("/search", searchRouter);
+apiRouter.use("/bookmarks", bookmarksRouter);

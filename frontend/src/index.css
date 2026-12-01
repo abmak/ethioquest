@@ -4,13 +4,13 @@
 
 @layer base {
   :root {
-    /* Pale light-green canvas, deep green ink. */
-    --canvas: 243 252 247;
+    /* Near-white canvas with a green cast, deep green ink. */
+    --canvas: 247 250 248;
     --surface: 255 255 255;
-    --surface-2: 231 248 238;
-    --ink: 14 40 26;
-    --muted: 82 110 92;
-    --line: 214 238 223;
+    --surface-2: 241 246 243;
+    --ink: 13 38 25;
+    --muted: 88 108 96;
+    --line: 225 234 228;
     --pattern: 15 107 58;
     color-scheme: light;
   }
@@ -37,18 +37,14 @@
 
   body {
     @apply min-h-screen bg-canvas font-sans text-ink antialiased;
-    background-image:
-      radial-gradient(70rem 44rem at 100% -12%, rgb(46 181 106 / 0.12), transparent 62%),
-      radial-gradient(55rem 40rem at -12% 4%, rgb(144 238 144 / 0.16), transparent 58%);
+    background-image: radial-gradient(64rem 40rem at 50% -18%, rgb(18 133 70 / 0.07), transparent 62%);
     background-attachment: fixed;
     text-rendering: optimizeLegibility;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   .dark body {
-    background-image:
-      radial-gradient(70rem 44rem at 100% -12%, rgb(31 163 87 / 0.08), transparent 60%),
-      radial-gradient(55rem 40rem at -12% 4%, rgb(144 238 144 / 0.06), transparent 55%);
+    background-image: radial-gradient(64rem 40rem at 50% -18%, rgb(31 163 87 / 0.1), transparent 62%);
   }
 
   h1,
@@ -91,10 +87,10 @@
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-line bg-surface transition-[border-color,box-shadow,transform] duration-200;
+    @apply rounded-xl border border-line bg-surface transition-[border-color,box-shadow,transform] duration-200;
     box-shadow:
       0 1px 2px rgb(16 24 20 / 0.04),
-      0 1px 3px rgb(16 24 20 / 0.02);
+      inset 0 1px 0 rgb(255 255 255 / 0.6);
   }
 
   .dark .card {
@@ -109,19 +105,10 @@
   }
 
   .panel {
-    @apply relative overflow-hidden rounded-2xl border border-line bg-surface;
-    background-image:
-      radial-gradient(42rem 24rem at 100% 0%, rgb(15 107 58 / 0.06), transparent 60%),
-      radial-gradient(30rem 20rem at 0% 100%, rgb(144 238 144 / 0.18), transparent 62%);
+    @apply relative overflow-hidden rounded-xl border border-line bg-surface;
     box-shadow:
       0 1px 2px rgb(16 24 20 / 0.04),
-      0 12px 32px -24px rgb(16 24 20 / 0.22);
-  }
-
-  .dark .panel {
-    background-image:
-      radial-gradient(42rem 24rem at 100% 0%, rgb(31 163 87 / 0.12), transparent 60%),
-      radial-gradient(30rem 20rem at 0% 100%, rgb(144 238 144 / 0.08), transparent 62%);
+      0 12px 32px -26px rgb(16 24 20 / 0.28);
   }
 
   .btn {
@@ -129,35 +116,35 @@
   }
 
   .btn-primary {
-    @apply btn bg-leaf-300 text-leaf-950;
-    background-image: linear-gradient(180deg, #b6f2cb 0%, #8ce7ae 100%);
-    border: 1px solid rgb(88 205 138 / 0.85);
+    @apply btn bg-brand-600 text-white;
+    background-image: linear-gradient(180deg, #128546 0%, #0f6b3a 100%);
+    border: 1px solid rgb(9 82 45 / 0.9);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.55),
-      0 1px 2px rgb(16 60 36 / 0.14);
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      0 1px 2px rgb(9 60 34 / 0.28);
   }
 
   .btn-primary:hover {
-    background-image: linear-gradient(180deg, #c8f7d8 0%, #9eecbb 100%);
+    background-image: linear-gradient(180deg, #169a51 0%, #0c5c32 100%);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.6),
-      0 8px 20px -10px rgb(46 181 106 / 0.7);
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 8px 18px -10px rgb(15 107 58 / 0.65);
   }
 
   .dark .btn-primary {
-    background-image: linear-gradient(180deg, #90ee90 0%, #55cf85 100%);
-    border-color: rgb(144 238 144 / 0.4);
+    background-image: linear-gradient(180deg, #1fa357 0%, #0f6b3a 100%);
+    border-color: rgb(31 163 87 / 0.45);
   }
 
   .btn-secondary {
-    @apply btn border border-leaf-200 bg-leaf-50 text-leaf-950 dark:border-leaf-400/25 dark:bg-leaf-500/10 dark:text-leaf-100;
+    @apply btn border border-line bg-surface text-ink dark:border-leaf-400/20 dark:bg-leaf-500/10 dark:text-leaf-100;
     box-shadow:
       0 1px 2px rgb(16 24 20 / 0.05),
-      inset 0 1px 0 rgb(255 255 255 / 0.6);
+      inset 0 1px 0 rgb(255 255 255 / 0.7);
   }
 
   .btn-secondary:hover {
-    @apply border-leaf-300 bg-leaf-100 text-leaf-950 dark:border-leaf-400/40 dark:bg-leaf-500/20 dark:text-leaf-50;
+    @apply border-brand-300 bg-leaf-50 text-brand-800 dark:border-leaf-400/40 dark:bg-leaf-500/20 dark:text-leaf-50;
   }
 
   .dark .btn-secondary {
@@ -165,7 +152,7 @@
   }
 
   .btn-ghost {
-    @apply btn text-muted hover:bg-leaf-50 hover:text-leaf-950 dark:hover:bg-leaf-500/10 dark:hover:text-leaf-50;
+    @apply btn text-muted hover:bg-raised hover:text-ink dark:hover:bg-leaf-500/10 dark:hover:text-leaf-50;
   }
 
   .btn-danger {
@@ -177,7 +164,7 @@
   }
 
   .input {
-    @apply w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10;
+    @apply w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink transition placeholder:text-muted/60 hover:border-brand-300/70 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10;
     box-shadow: inset 0 1px 2px rgb(16 24 20 / 0.03);
   }
 
@@ -186,13 +173,13 @@
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted transition hover:border-brand-500/40 hover:text-ink;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted transition hover:border-brand-400/60 hover:bg-leaf-50 hover:text-brand-800;
     box-shadow: 0 1px 2px rgb(16 24 20 / 0.04);
   }
 
   .chip-active {
-    @apply border-leaf-400/60 bg-leaf-50 text-leaf-800 dark:border-leaf-400/30 dark:bg-leaf-500/10 dark:text-leaf-200;
-    box-shadow: inset 0 0 0 1px rgb(15 107 58 / 0.08);
+    @apply border-brand-600 bg-brand-600 text-white dark:border-brand-500 dark:bg-brand-600 dark:text-white;
+    box-shadow: 0 1px 2px rgb(15 107 58 / 0.25);
   }
 
   /* Signature green–gold–red rule. */
@@ -235,19 +222,23 @@
   }
 
   .kicker {
-    @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-700 dark:text-brand-300;
+    @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-700 dark:text-brand-300;
   }
 
-  /* A colourful, layered background used behind hero banners. */
+  /* A compact KPI tile: label above a strong number, as in a SaaS console. */
+  .stat-tile {
+    @apply flex flex-col gap-1 rounded-xl border border-line bg-surface p-4 transition hover:border-brand-300/70 hover:shadow-soft;
+  }
+
+  /* Deep emerald banner used behind every page hero. */
   .hero-mesh {
     position: relative;
     isolation: isolate;
     overflow: hidden;
     background-image:
-      radial-gradient(38rem 26rem at 8% 0%, rgb(144 238 144 / 0.85), transparent 62%),
-      radial-gradient(34rem 24rem at 88% 4%, rgb(85 207 133 / 0.6), transparent 60%),
-      radial-gradient(36rem 28rem at 60% 108%, rgb(220 246 229 / 0.9), transparent 62%),
-      linear-gradient(120deg, #d9f7e3 0%, #a9edc4 45%, #6fdc9b 100%);
+      radial-gradient(34rem 24rem at 92% -10%, rgb(120 215 156 / 0.32), transparent 62%),
+      radial-gradient(30rem 22rem at 0% 110%, rgb(31 163 87 / 0.4), transparent 60%),
+      linear-gradient(135deg, #052618 0%, #0b4429 48%, #14703f 100%);
   }
 
   .hero-mesh::after {
@@ -256,10 +247,10 @@
     inset: 0;
     z-index: -1;
     background-image:
-      radial-gradient(circle at 18% 78%, rgb(255 255 255 / 0.14) 0 2px, transparent 3px),
-      radial-gradient(circle at 74% 32%, rgb(255 255 255 / 0.12) 0 1.5px, transparent 2.5px);
+      radial-gradient(circle at 18% 78%, rgb(255 255 255 / 0.1) 0 1.5px, transparent 2.5px),
+      radial-gradient(circle at 74% 32%, rgb(255 255 255 / 0.08) 0 1px, transparent 2px);
     background-size: 44px 44px, 32px 32px;
-    opacity: 0.7;
+    opacity: 0.8;
   }
 
   .glass {
@@ -329,20 +320,108 @@
     animation: brand-pulse 4.2s ease-in-out infinite;
   }
 
-  .brand-wordmark {
-    background-image: linear-gradient(100deg, #14703f, #2cb56a 25%, #90ee90 55%, #1a8f52 80%, #55cf85);
-    background-size: 220% 100%;
+  /* The name is set as a piece of lettering: tight Fraunces, a deep engraved
+     "Ethio" and a "Quest" that carries a travelling gold glint. */
+  .brand-type {
+    letter-spacing: -0.035em;
+    line-height: 0.95;
+    font-variation-settings: "SOFT" 20, "WONK" 1;
+  }
+
+  .brand-ethio {
+    background-image: linear-gradient(168deg, #042417 0%, #0b4429 52%, #14703f 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: brand-sheen 6s linear infinite;
   }
 
+  .dark .brand-ethio {
+    background-image: linear-gradient(168deg, #eafcf1 0%, #90ee90 58%, #41bd74 100%);
+  }
+
+  .brand-wordmark {
+    background-image: linear-gradient(
+      100deg,
+      #0f6b3a 0%,
+      #2cb56a 22%,
+      #e9b949 44%,
+      #d9a30f 50%,
+      #2cb56a 68%,
+      #0f6b3a 100%
+    );
+    background-size: 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: brand-sheen 9s linear infinite;
+  }
+
+  /* Woven rule: fades at both ends, with a gold diamond set in the middle. */
   .brand-underline {
-    background: linear-gradient(90deg, #14703f, #2cb56a 34%, #90ee90 66%, #1a8f52 100%);
-    box-shadow: 0 1px 6px rgb(44 181 106 / 0.45);
+    position: relative;
+    background: linear-gradient(
+      90deg,
+      rgb(15 107 58 / 0) 0%,
+      #0f6b3a 12%,
+      #2cb56a 38%,
+      #e9b949 50%,
+      #2cb56a 62%,
+      #0f6b3a 88%,
+      rgb(15 107 58 / 0) 100%
+    );
     transform-origin: left center;
     animation: brand-underline 5.5s ease-in-out infinite;
+  }
+
+  .brand-underline::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    height: 5px;
+    width: 5px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    border-radius: 1px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(15 107 58 / 0.4);
+  }
+
+  .dark .brand-underline::after {
+    background: #06100b;
+    box-shadow: 0 0 0 1px rgb(144 238 144 / 0.5);
+  }
+
+  /* ---------------------------------------------------------------------
+     Launch splash: the name alone, then the app.
+     --------------------------------------------------------------------- */
+  .splash-shell {
+    animation: splash-fade-in 420ms ease-out both;
+  }
+
+  .splash-leaving {
+    animation: splash-fade-out 480ms ease-in forwards;
+    pointer-events: none;
+  }
+
+  .splash-glow {
+    background: radial-gradient(closest-side, rgb(44 181 106 / 0.28), rgb(15 107 58 / 0.12) 55%, transparent 74%);
+    filter: blur(8px);
+    animation: gebeta-glow 4.6s ease-in-out infinite;
+  }
+
+  .splash-ring {
+    position: absolute;
+    border-radius: 9999px;
+    border: 1px solid rgb(15 107 58 / 0.14);
+  }
+
+  .dark .splash-ring {
+    border-color: rgb(144 238 144 / 0.14);
+  }
+
+  .splash-bar {
+    transform-origin: left center;
+    animation: splash-bar 1.5s cubic-bezier(0.35, 0, 0.2, 1) forwards;
   }
 
   .brand-lockup:hover .brand-underline {
@@ -361,8 +440,76 @@
     @apply flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-ink transition hover:bg-raised;
   }
 
+  /* Shimmering placeholder rather than a pulse: it reads as "content coming"
+     and keeps the layout calm while a request is in flight. */
   .skeleton {
-    @apply animate-pulse rounded-lg bg-raised;
+    @apply relative overflow-hidden rounded-lg bg-raised;
+  }
+
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.6), transparent);
+    animation: skeleton-sweep 1.5s ease-in-out infinite;
+  }
+
+  .dark .skeleton::after {
+    background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
+  }
+
+  /* Shared interaction vocabulary: cards lift, photos breathe, panels reveal. */
+  .card-hover {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:shadow-lift;
+  }
+
+  .img-zoom {
+    @apply transition-transform duration-500 ease-out will-change-transform;
+  }
+
+  .group:hover .img-zoom {
+    transform: scale(1.045);
+  }
+
+  .reveal {
+    animation: reveal-up 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .toast-in {
+    animation: toast-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Hero backdrop: a real photo, pushed back behind the green wash. */
+  .hero-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.42;
+    filter: saturate(0.65) contrast(0.95);
+    transform: scale(1.04);
+  }
+
+  .hero-photo-veil {
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+      115deg,
+      rgb(4 36 23 / 0.95) 0%,
+      rgb(6 48 30 / 0.86) 46%,
+      rgb(15 107 58 / 0.62) 100%
+    );
+  }
+
+  .confetti-piece {
+    position: absolute;
+    top: -14px;
+    width: 8px;
+    height: 14px;
+    border-radius: 2px;
+    animation: confetti-fall 2.6s cubic-bezier(0.3, 0.1, 0.4, 1) forwards;
   }
 
   .post-body {
@@ -483,6 +630,72 @@
   50% {
     transform: scale(1.08);
     opacity: 1;
+  }
+}
+
+@keyframes skeleton-sweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translate3d(0, -6vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift, 0px), 96vh, 0) rotate(760deg);
+    opacity: 0;
+  }
+}
+
+@keyframes splash-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes splash-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes splash-bar {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 

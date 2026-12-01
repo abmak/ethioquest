@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowRight,
   Banknote,
   CheckCircle2,
   ChevronDown,
@@ -17,6 +18,8 @@ import {
   Zap,
 } from "lucide-react";
 import { Button, Card, Modal, PageLoader } from "../components/ui";
+import { CountUp } from "../components/CountUp";
+import { PrizeCountdown } from "../components/Countdown";
 import { QuizLeaderboard } from "./QuizLeaderboard";
 import { api, apiError } from "../lib/api";
 import { tt, ttp } from "../lib/i18n";
@@ -49,6 +52,18 @@ interface QuestionTime {
   seconds: number;
 }
 
+/**
+ * What the player observed on one question. Submitted with the answers as
+ * corroborating evidence for the integrity review; the server scores the play
+ * even when a client sends nothing.
+ */
+interface InteractionTrace {
+  startedAt: number;
+  endedAt?: number;
+  changes: number;
+  hiddenMs: number;
+}
+
 function answeredCount(question: QuizQuestion, answer: Answer | undefined): boolean {
   if (question.type === "MATCHING") return Array.isArray(answer) && answer.length === question.matchLefts.length && answer.every((v) => v >= 0);
   return typeof answer === "number";
@@ -62,15 +77,30 @@ const CATEGORY_STYLES: Record<string, string> = {
   ADVENTURE: "bg-leaf-100 text-leaf-800 ring-leaf-200",
   CULTURE: "bg-leaf-100 text-leaf-800 ring-leaf-200",
   CITY: "bg-leaf-100 text-leaf-800 ring-leaf-200",
-  FOOD: "bg-rose-100 text-rose-800 ring-rose-200",
+  FOOD: "bg-accent-100 text-accent-900 ring-accent-200",
 };
 
 function categoryStyle(category: string): string {
-  return CATEGORY_STYLES[category.toUpperCase()] ?? "bg-slate-100 text-slate-700 ring-slate-200";
+  return CATEGORY_STYLES[category.toUpperCase()] ?? "bg-raised text-muted ring-line";
 }
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"];
 const ADVANCE_DELAY_MS = 420;
+
+/** One rule of the challenge, shown as a glass tile in the hero. */
+function HeroStat({ icon, value, label }: { icon: ReactNode; value: string; label: string }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.07] px-3 py-2.5 backdrop-blur transition hover:border-white/20 hover:bg-white/[0.11]">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-leaf-200 via-leaf-300 to-accent-200 text-leaf-950 shadow-[0_6px_16px_-8px_rgba(144,238,144,0.9)]">
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-black leading-tight tabular-nums tracking-tight text-white">{value}</span>
+        <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">{label}</span>
+      </span>
+    </div>
+  );
+}
 
 export function QuizPage() {
   const [quiz, setQuiz] = useState<DailyQuizResponse | null>(null);
@@ -92,6 +122,11 @@ export function QuizPage() {
   // page = the challenge overview, play = the immersive player, result = the score card.
   const [stage, setStage] = useState<"page" | "play" | "result">("page");
   const submittingRef = useRef(false);
+  const tracesRef = useRef<Record<string, InteractionTrace>>({});
+  const focusRef = useRef({ count: 0, ms: 0, hiddenAt: 0 });
+  const pasteRef = useRef(0);
+  const copyRef = useRef(0);
+  const currentQuestionIdRef = useRef<string | null>(null);
 
   /** Resets the play state and starts the clock from the server's start time. */
   const beginPlay = (startedAtIso: string) => {
@@ -104,6 +139,10 @@ export function QuizPage() {
     setAdvancing(false);
     setError(null);
     setStage("play");
+    tracesRef.current = {};
+    focusRef.current = { count: 0, ms: 0, hiddenAt: 0 };
+    pasteRef.current = 0;
+    copyRef.current = 0;
   };
 
   const load = async () => {
@@ -147,8 +186,56 @@ export function QuizPage() {
   useEffect(() => {
     if (!inProgress) return;
     playQuestion();
-    setQuestionStartedAt(Date.now());
-  }, [index, inProgress]);
+    const startedAtMs = Date.now();
+    setQuestionStartedAt(startedAtMs);
+    const question = quiz?.questions[index];
+    currentQuestionIdRef.current = question?.id ?? null;
+    if (question && !tracesRef.current[question.id]) {
+      tracesRef.current[question.id] = { startedAt: startedAtMs, changes: 0, hiddenMs: 0 };
+    }
+  }, [index, inProgress, quiz]);
+
+  // Interaction evidence: leaving the challenge, pasting or copying while a
+  // play is running. Recorded on the question that was on screen at the time.
+  useEffect(() => {
+    if (!inProgress) return;
+
+    const markHidden = () => {
+      if (focusRef.current.hiddenAt) return;
+      focusRef.current.count += 1;
+      focusRef.current.hiddenAt = Date.now();
+    };
+    const markVisible = () => {
+      const started = focusRef.current.hiddenAt;
+      if (!started) return;
+      const gap = Date.now() - started;
+      focusRef.current.ms += gap;
+      focusRef.current.hiddenAt = 0;
+      const questionId = currentQuestionIdRef.current;
+      const trace = questionId ? tracesRef.current[questionId] : undefined;
+      if (trace) trace.hiddenMs += gap;
+    };
+    const onVisibility = () => (document.hidden ? markHidden() : markVisible());
+    const onPaste = () => {
+      pasteRef.current += 1;
+    };
+    const onCopy = () => {
+      copyRef.current += 1;
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", markHidden);
+    window.addEventListener("focus", markVisible);
+    document.addEventListener("paste", onPaste, true);
+    document.addEventListener("copy", onCopy, true);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", markHidden);
+      window.removeEventListener("focus", markVisible);
+      document.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("copy", onCopy, true);
+    };
+  }, [inProgress]);
 
   // Tick for the last fifteen seconds so the pressure is audible.
   useEffect(() => {
@@ -167,6 +254,19 @@ export function QuizPage() {
         answers: quiz.questions
           .filter((q) => answeredCount(q, finalAnswers[q.id]))
           .map((q) => ({ questionId: q.id, answer: finalAnswers[q.id] as Answer })),
+        // Optional interaction evidence; the server investigates regardless.
+        telemetry: {
+          focusLostCount: focusRef.current.count,
+          focusLostMs: Math.round(focusRef.current.ms),
+          pasteCount: pasteRef.current,
+          copyCount: copyRef.current,
+          interactions: Object.entries(tracesRef.current).map(([questionId, trace]) => ({
+            questionId,
+            ms: trace.endedAt ? Math.max(0, trace.endedAt - trace.startedAt) : undefined,
+            changes: trace.changes,
+            hiddenMs: Math.round(trace.hiddenMs),
+          })),
+        },
       };
       const response = await api.post<QuizSubmitResponse>("/api/quiz/daily/submit", payload);
       playFinish();
@@ -249,8 +349,18 @@ export function QuizPage() {
     setAnswers(nextAnswers);
     playAnswer();
 
+    const trace =
+      tracesRef.current[question.id] ??
+      (tracesRef.current[question.id] = {
+        startedAt: questionStartedAt ?? Date.now(),
+        changes: 0,
+        hiddenMs: 0,
+      });
+    trace.changes += 1;
+
     if (!answeredCount(question, value)) return;
 
+    trace.endedAt = Date.now();
     const seconds = questionStartedAt ? Math.max(1, Math.round((Date.now() - questionStartedAt) / 1000)) : 0;
     setTimes((current) => [...current.filter((t) => t.questionId !== question.id), { questionId: question.id, seconds }]);
     setAdvancing(true);
@@ -286,27 +396,33 @@ export function QuizPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Hero: the challenge story, its rules and the start action. */}
-      <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-leaf-200 via-leaf-300 to-leaf-400 p-6 text-leaf-950 shadow-[0_24px_70px_-34px_rgba(26,143,82,0.5)] sm:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/60 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-white/40 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute inset-0 opacity-[0.14]" aria-hidden>
-          <div className="absolute left-6 top-10 h-2 w-2 rounded-full bg-white" />
-          <div className="absolute right-16 top-16 h-3 w-3 rounded-full bg-white" />
-          <div className="absolute bottom-12 left-1/3 h-2.5 w-2.5 rounded-full bg-white" />
-          <div className="absolute right-1/3 top-8 h-1.5 w-1.5 rounded-full bg-white" />
+      <section className="relative overflow-hidden rounded-[2rem] p-6 text-white shadow-[0_30px_80px_-42px_rgba(4,36,23,0.95)] ring-1 ring-leaf-900/40 sm:p-9">
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ backgroundImage: "linear-gradient(135deg, #052618 0%, #0b4429 45%, #14703f 100%)" }}
+          aria-hidden
+        />
+        <div className="tilet-strip pointer-events-none absolute inset-x-0 top-0 h-1.5 opacity-90" aria-hidden />
+        <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-leaf-400/30 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-accent-300/20 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 opacity-25" aria-hidden>
+          <div className="absolute left-8 top-12 h-2 w-2 rounded-full bg-leaf-200" />
+          <div className="absolute right-20 top-16 h-3 w-3 rounded-full bg-accent-300" />
+          <div className="absolute bottom-14 left-1/3 h-2.5 w-2.5 rounded-full bg-leaf-200" />
+          <div className="absolute right-1/3 top-9 h-1.5 w-1.5 rounded-full bg-white" />
         </div>
 
-        <div className="relative flex flex-col gap-5">
+        <div className="relative flex flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/75 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.24em] text-leaf-800 ring-1 ring-white/70 backdrop-blur">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-[10px] font-black uppercase tracking-[0.26em] text-leaf-100 backdrop-blur">
+              <Sparkles className="h-3.5 w-3.5 text-accent-300" aria-hidden />
               Daily challenge
             </span>
             <button
               type="button"
               onClick={toggleSound}
               aria-pressed={!muted}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/75 px-3 py-1.5 text-[11px] font-bold text-leaf-800 ring-1 ring-white/70 backdrop-blur transition hover:bg-white"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-leaf-100 backdrop-blur transition hover:bg-white/20"
             >
               {muted ? <VolumeX className="h-3.5 w-3.5" aria-hidden /> : <Volume2 className="h-3.5 w-3.5" aria-hidden />}
               {muted ? "Sound off" : "Sound on"}
@@ -314,57 +430,80 @@ export function QuizPage() {
           </div>
 
           <div>
-            <h1 className="font-display text-3xl font-black leading-tight sm:text-5xl">
-              Let&apos;s Know Ethiopia
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.3em] text-accent-300/90">
+              History · Culture · Heritage
+            </p>
+            <h1 className="font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
+              Let&apos;s Know{" "}
+              <span className="bg-gradient-to-r from-accent-200 via-accent-300 to-leaf-300 bg-clip-text text-transparent">
+                Ethiopia
+              </span>
             </h1>
-            <p className="mt-2 max-w-lg text-sm text-leaf-900/85 sm:text-base">
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-leaf-100/75 sm:text-base">
               Ten questions on Ethiopian history, culture and heritage, with photo rounds on the places themselves.
               Pick an answer and the next question comes straight away — answer fast, answer right, and climb the
               monthly prize table.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 text-leaf-900 ring-1 ring-white/60">
-              <Target className="h-3.5 w-3.5" aria-hidden /> 10 questions
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 text-leaf-900 ring-1 ring-white/60">
-              <Clock className="h-3.5 w-3.5" aria-hidden /> {quiz.timeLimitSeconds / 60} minutes
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 text-leaf-900 ring-1 ring-white/60">
-              <Flame className="h-3.5 w-3.5" aria-hidden /> {quota.playsUsed} of {quota.maxPlays} plays today
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 text-leaf-900 ring-1 ring-white/60">
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Retry {quota.retryPriceEtb} ETB
-            </span>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <HeroStat
+              icon={<Target className="h-4 w-4" aria-hidden />}
+              value={String(quiz.questions.length || 10)}
+              label="questions"
+            />
+            <HeroStat icon={<Clock className="h-4 w-4" aria-hidden />} value={String(quiz.timeLimitSeconds)} label="seconds" />
+            <HeroStat
+              icon={<Flame className="h-4 w-4" aria-hidden />}
+              value={`${quota.playsUsed}/${quota.maxPlays}`}
+              label="plays today"
+            />
+            <HeroStat
+              icon={<RotateCcw className="h-4 w-4" aria-hidden />}
+              value={`${quota.retryPriceEtb} ETB`}
+              label="per retry"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <PrizeCountdown period="MONTHLY" variant="dark" label="Monthly prize closes in" />
           </div>
 
           {!result && !inProgress && !quota.exhausted && (
-            <button
-              type="button"
-              onClick={() => (quota.freeAvailable ? void start() : setPayOpen(true))}
-              disabled={busy}
-              className="inline-flex min-h-12 w-fit items-center justify-center gap-2 rounded-2xl bg-white px-6 text-sm font-black text-leaf-800 shadow-lg shadow-leaf-900/15 transition hover:-translate-y-0.5 hover:shadow-xl disabled:opacity-60"
-            >
-              {quota.freeAvailable ? <Zap className="h-4 w-4" aria-hidden /> : <RotateCcw className="h-4 w-4" aria-hidden />}
-              {busy
-                ? "Starting…"
-                : quota.freeAvailable
-                  ? "Start today's free challenge"
-                  : ttp("Retry for {price} ETB", { price: quota.retryPriceEtb })}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => (quota.freeAvailable ? void start() : setPayOpen(true))}
+                disabled={busy}
+                className="group inline-flex min-h-12 w-fit items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-leaf-200 via-leaf-300 to-accent-200 px-6 text-sm font-black text-leaf-950 shadow-[0_18px_40px_-16px_rgba(144,238,144,0.55)] ring-1 ring-white/40 transition hover:-translate-y-0.5 hover:shadow-[0_22px_50px_-18px_rgba(144,238,144,0.75)] active:translate-y-0 disabled:opacity-60"
+              >
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-leaf-950/10">
+                  {quota.freeAvailable ? <Zap className="h-4 w-4" aria-hidden /> : <RotateCcw className="h-4 w-4" aria-hidden />}
+                </span>
+                {busy
+                  ? "Starting…"
+                  : quota.freeAvailable
+                    ? "Start today's free challenge"
+                    : ttp("Retry for {price} ETB", { price: quota.retryPriceEtb })}
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
+              </button>
+              <span className="text-xs font-semibold text-white/55">
+                {quota.freeAvailable ? "Your free play is waiting" : "Unlock a fresh set of questions"}
+              </span>
+            </div>
           )}
 
           {!inProgress && quota.exhausted && (
-            <span className="inline-flex w-fit items-center gap-2 rounded-2xl bg-white/75 px-4 py-2 text-sm font-semibold text-leaf-900 ring-1 ring-white/60">
-              <Lock className="h-4 w-4" aria-hidden /> All {quota.maxPlays} plays used — retries reopen after midnight (EAT)
+            <span className="inline-flex w-fit items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white/90 backdrop-blur">
+              <Lock className="h-4 w-4 text-accent-300" aria-hidden /> All {quota.maxPlays} plays used — retries reopen
+              after midnight (EAT)
             </span>
           )}
 
           {result && !quota.exhausted && (
-            <span className="inline-flex w-fit items-center gap-2 rounded-2xl bg-white/75 px-4 py-2 text-sm font-semibold text-leaf-900 ring-1 ring-white/60">
-              <Trophy className="h-4 w-4" aria-hidden /> Best today {best?.score ?? result.score} · retry below for{" "}
-              {quota.retryPriceEtb} ETB
+            <span className="inline-flex w-fit items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white/90 backdrop-blur">
+              <Trophy className="h-4 w-4 text-accent-300" aria-hidden /> Best today {best?.score ?? result.score} · retry
+              below for {quota.retryPriceEtb} ETB
             </span>
           )}
         </div>
@@ -924,6 +1063,15 @@ function PlayStage({
   );
 }
 
+/** Deterministic confetti: same pattern every render, no layout thrash. */
+const CONFETTI = Array.from({ length: 26 }, (_, i) => ({
+  left: (i * 37) % 100,
+  delay: (i % 7) * 0.12,
+  duration: 2.1 + ((i * 13) % 10) / 10,
+  drift: ((i % 5) - 2) * 26,
+  color: ["#2cb56a", "#90ee90", "#e9b949", "#0f6b3a", "#f2d24f"][i % 5],
+}));
+
 interface ResultStageProps {
   result: QuizSubmitResponse;
   times: QuestionTime[];
@@ -947,6 +1095,25 @@ function ResultStage({ result, times, best, onDone }: ResultStageProps) {
         <div className="absolute -bottom-24 left-1/3 h-72 w-72 rounded-full bg-leaf-200/50 blur-3xl" />
       </div>
 
+      {/* A short fall of green-and-gold paper for a score worth celebrating. */}
+      {scorePercent >= 50 && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+          {CONFETTI.map((piece, index) => (
+            <span
+              key={index}
+              className="confetti-piece"
+              style={{
+                left: `${piece.left}%`,
+                background: piece.color,
+                animationDelay: `${piece.delay}s`,
+                animationDuration: `${piece.duration}s`,
+                ["--drift" as string]: `${piece.drift}px`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       <div className="relative mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-8">
         <div className="animate-pop-in flex flex-col items-center gap-3 text-center">
           <span className="inline-flex items-center gap-2 rounded-full bg-leaf-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] text-leaf-800 ring-1 ring-leaf-300/70">
@@ -961,7 +1128,9 @@ function ResultStage({ result, times, best, onDone }: ResultStageProps) {
             aria-label={`Score ${result.score} out of 100`}
           >
             <div className="grid h-36 w-36 place-items-center rounded-full bg-white shadow-lg shadow-leaf-500/15">
-              <p className="text-5xl font-black leading-none text-leaf-950">{result.score}</p>
+              <p className="text-5xl font-black leading-none text-leaf-950">
+                <CountUp value={result.score} />
+              </p>
               <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-leaf-700/70">of 100</p>
             </div>
           </div>

@@ -6,6 +6,7 @@ import { ApiError } from "../lib/errors";
 import { requireAuth } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { writeLimiter } from "../lib/rate-limit";
+import { memberLabel, notify } from "../lib/notify";
 
 export const socialRouter = Router();
 
@@ -123,11 +124,20 @@ socialRouter.post(
     const target = await prisma.user.findUnique({ where: { id: followingId }, select: { id: true } });
     if (!target) throw ApiError.notFound("Member not found");
 
-    await prisma.follow.upsert({
+    const existing = await prisma.follow.findUnique({
       where: { followerId_followingId: { followerId: req.userId!, followingId } },
-      create: { followerId: req.userId!, followingId },
-      update: {},
     });
+    if (!existing) {
+      await prisma.follow.create({ data: { followerId: req.userId!, followingId } });
+      const actor = await memberLabel(req.userId!);
+      await notify({
+        userId: followingId,
+        actorId: req.userId,
+        kind: "FOLLOW",
+        title: `${actor} started following you`,
+        link: req.username ? `/u/${req.username}` : "/people",
+      });
+    }
     const counts = await followCounts(followingId);
     res.json({ followedByMe: true, ...counts });
   }),
@@ -323,6 +333,15 @@ socialRouter.post(
         audioUrl: input.audioUrl ?? null,
         audioDurationMs: input.audioUrl ? input.audioDurationMs ?? null : null,
       },
+    });
+    const actor = await memberLabel(me);
+    await notify({
+      userId: partnerId,
+      actorId: me,
+      kind: "MESSAGE",
+      title: `${actor} sent you a message`,
+      body: message.body ? message.body.slice(0, 140) : "Sent an attachment",
+      link: `/messages/${me}`,
     });
     res.status(201).json({
       message: {

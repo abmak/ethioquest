@@ -227,6 +227,14 @@ export function AuthPage({ mode }: AuthPageProps) {
                 />
               </Field>
 
+              {!isRegister && (
+                <p className="text-right text-xs">
+                  <Link to="/forgot-password" className="font-semibold text-leaf-700 hover:underline dark:text-leaf-300">
+                    Forgot password?
+                  </Link>
+                </p>
+              )}
+
               {error && (
                 <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-200">
                   {error}

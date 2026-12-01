@@ -6,6 +6,8 @@ export interface AuthTokenPayload {
   sub: string;
   role: string;
   username: string;
+  /** The user's session epoch when the token was issued. */
+  epoch?: number;
   iat?: number;
 }
 
@@ -32,6 +34,7 @@ export function verifyAuthToken(token: string): AuthTokenPayload {
       sub: String(decoded.sub),
       role: String(payload.role ?? "USER"),
       username: String(payload.username ?? ""),
+      epoch: typeof payload.epoch === "number" ? payload.epoch : 0,
       iat: payload.iat,
     };
   } catch {

@@ -18,10 +18,17 @@ export interface SessionUser {
   id: string;
   username: string;
   role: string;
+  /** Present on a database user; a bumped epoch invalidates old tokens. */
+  sessionEpoch?: number;
 }
 
 export function setAuthCookies(res: Response, user: SessionUser): void {
-  const token = signAuthToken({ sub: user.id, role: user.role, username: user.username });
+  const token = signAuthToken({
+    sub: user.id,
+    role: user.role,
+    username: user.username,
+    epoch: user.sessionEpoch ?? 0,
+  });
   res.cookie(TOKEN_COOKIE, token, baseOptions);
 }
 

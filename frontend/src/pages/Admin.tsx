@@ -2,17 +2,24 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import {
   Ban,
   Banknote,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
+  Download,
+  Flag,
+  Gauge,
   Heart,
   ImagePlus,
   KeyRound,
   LayoutDashboard,
   ListChecks,
+  Lock,
   MapPin,
+  Megaphone,
   MessageCircle,
   Plus,
   ScrollText,
+  ScanSearch,
   Search,
   Settings2,
   ShieldAlert,
@@ -32,6 +39,13 @@ import { tt } from "../lib/i18n";
 import { cn, formatDate, formatDayRange, formatDuration, formatEtb, initials, timeAgo } from "../lib/utils";
 import { useAuth } from "../store/auth";
 import { ContentPanel, MemberModal, QuestionsPanel } from "./AdminControl";
+import { AnalyticsPanel } from "./AdminAnalytics";
+import { AnnouncementsPanel } from "./AdminAnnouncements";
+import { ReportsPanel } from "./AdminReports";
+import { IntegrityPanel } from "./AdminIntegrity";
+import { QuestionQualityPanel } from "./AdminQuality";
+import { SecurityPanel } from "./AdminSecurity";
+import { SettingsPanel } from "./AdminSettings";
 import type {
   AdminDestination,
   AdminOverview,
@@ -56,31 +70,45 @@ import type {
 
 type AdminTab =
   | "overview"
+  | "analytics"
   | "users"
   | "roles"
+  | "security"
   | "audit"
   | "leaderboard"
   | "answers"
+  | "integrity"
   | "prizes"
   | "retries"
   | "places"
   | "content"
-  | "questions";
+  | "reports"
+  | "announcements"
+  | "questions"
+  | "quality"
+  | "settings";
 
 // Each tab names the capability the API checks for its data, so a role only
 // sees the surfaces it can actually open.
 const TABS: { value: AdminTab; label: string; icon: typeof LayoutDashboard; permission: string }[] = [
   { value: "overview", label: "Overview", icon: LayoutDashboard, permission: "overview.view" },
+  { value: "analytics", label: "Analytics", icon: BarChart3, permission: "analytics.view" },
   { value: "users", label: "Members", icon: Users, permission: "members.view" },
   { value: "roles", label: "Roles & permissions", icon: KeyRound, permission: "roles.manage" },
+  { value: "security", label: "Security", icon: Lock, permission: "security.manage" },
   { value: "audit", label: "Audit log", icon: ScrollText, permission: "audit.view" },
   { value: "leaderboard", label: "Leaderboard", icon: Trophy, permission: "quiz.leaderboard" },
   { value: "answers", label: "Answer details", icon: ClipboardList, permission: "quiz.report" },
+  { value: "integrity", label: "Integrity", icon: ScanSearch, permission: "quiz.integrity" },
   { value: "prizes", label: "Prizes", icon: Sparkles, permission: "quiz.prizes" },
   { value: "retries", label: "Retry payments", icon: Banknote, permission: "quiz.payments" },
   { value: "places", label: "Places", icon: MapPin, permission: "places.view" },
   { value: "content", label: "Moderation", icon: ShieldAlert, permission: "content.moderate" },
+  { value: "reports", label: "Reports", icon: Flag, permission: "content.moderate" },
+  { value: "announcements", label: "Announcements", icon: Megaphone, permission: "announcements.manage" },
   { value: "questions", label: "Questions", icon: ListChecks, permission: "quiz.questions" },
+  { value: "quality", label: "Question quality", icon: Gauge, permission: "quiz.questions" },
+  { value: "settings", label: "Settings", icon: Settings2, permission: "settings.manage" },
 ];
 
 const INPUT =
@@ -289,6 +317,9 @@ function UsersPanel() {
   const [creating, setCreating] = useState(false);
   const [manageId, setManageId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(query.trim()), 350);
@@ -365,6 +396,53 @@ function UsersPanel() {
     }
   };
 
+  /** Runs one decision for every selected member that is not you. */
+  const bulk = async (action: "suspend" | "restore") => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await api.patch("/api/admin/users/bulk", { ids, action });
+      setSelected(new Set());
+      setReloadKey((key) => key + 1);
+    } catch (err) {
+      setError(apiError(err, "Could not update those members."));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  /** Downloads the same members the filter is showing, as a CSV file. */
+  const exportCsv = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const res = await api.get("/api/admin/users/export", {
+        params: { ...(search ? { q: search } : {}), filter },
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "members.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(apiError(err, "Could not export the member list."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -372,6 +450,14 @@ function UsersPanel() {
           <Users className="h-4 w-4 text-leaf-600" aria-hidden /> Member management
         </h3>
         <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          className="min-h-9 px-3 text-xs"
+          loading={exporting}
+          onClick={() => void exportCsv()}
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
+        </Button>
         {canManage && (
           <Button className="min-h-9 px-3 text-xs" onClick={() => setCreateOpen(true)}>
             <UserPlus className="h-3.5 w-3.5" aria-hidden /> New member
@@ -408,6 +494,37 @@ function UsersPanel() {
         />
       </label>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-leaf-200 bg-leaf-50/60 px-3 py-2 dark:border-leaf-400/25 dark:bg-leaf-400/5">
+          <p className="text-xs font-bold text-leaf-800 dark:text-leaf-300">
+            {`${selected.size} selected`}
+          </p>
+          <Button
+            variant="danger"
+            className="min-h-8 px-2.5 text-[11px]"
+            loading={bulkBusy}
+            onClick={() => void bulk("suspend")}
+          >
+            <Ban className="h-3.5 w-3.5" aria-hidden /> Suspend
+          </Button>
+          <Button
+            variant="secondary"
+            className="min-h-8 px-2.5 text-[11px]"
+            loading={bulkBusy}
+            onClick={() => void bulk("restore")}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Restore
+          </Button>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            className="ml-auto text-[11px] font-semibold text-muted hover:text-ink"
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
+
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       {!users && !error && <PageLoader />}
 
@@ -422,6 +539,14 @@ function UsersPanel() {
             return (
               <li key={member.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(member.id)}
+                    onChange={() => toggleSelected(member.id)}
+                    disabled={isMe}
+                    aria-label={`Select ${member.displayName}`}
+                    className="h-4 w-4 shrink-0 accent-leaf-600 disabled:opacity-30"
+                  />
                   <span
                     className={cn(
                       "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-sm font-bold text-white shadow-sm",
@@ -444,8 +569,8 @@ function UsersPanel() {
                       {member.region ? ` · ${member.region}` : ""}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted">
-                      Joined {formatDate(member.createdAt)} · {member.stories} stories · {member.attempts} quiz plays ·{" "}
-                      {member.followers} followers
+                      {/* One expression, because JSX drops a space that sits at a line break. */}
+                      {`Joined ${formatDate(member.createdAt)} · ${member.stories} stories · ${member.attempts} quiz plays · ${member.followers} followers`}
                     </p>
                   </div>
                 </div>
@@ -2495,16 +2620,23 @@ export function AdminPage() {
       </div>
 
       {tab === "overview" && show("overview") && <OverviewPanel />}
+      {tab === "analytics" && show("analytics") && <AnalyticsPanel />}
       {tab === "users" && show("users") && <UsersPanel />}
       {tab === "roles" && show("roles") && <RolesPanel />}
+      {tab === "security" && show("security") && <SecurityPanel />}
       {tab === "audit" && show("audit") && <AuditPanel />}
       {tab === "leaderboard" && show("leaderboard") && <LeaderboardPanel />}
       {tab === "answers" && show("answers") && <AnswersPanel />}
+      {tab === "integrity" && show("integrity") && <IntegrityPanel />}
       {tab === "prizes" && show("prizes") && <PrizesPanel />}
       {tab === "retries" && show("retries") && <RetriesPanel />}
       {tab === "places" && show("places") && <PlacesPanel />}
       {tab === "content" && show("content") && <ContentPanel />}
+      {tab === "reports" && show("reports") && <ReportsPanel />}
+      {tab === "announcements" && show("announcements") && <AnnouncementsPanel />}
       {tab === "questions" && show("questions") && <QuestionsPanel />}
+      {tab === "quality" && show("quality") && <QuestionQualityPanel />}
+      {tab === "settings" && show("settings") && <SettingsPanel />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Crown, Gift, TrendingUp, Trophy } from "lucide-react";
 import { Card, EmptyState } from "../components/ui";
+import { PrizeCountdown } from "../components/Countdown";
 import { api, apiError } from "../lib/api";
 import { cn, formatDayRange, formatDuration, formatEtb, initials } from "../lib/utils";
 import { tt, ttp } from "../lib/i18n";
@@ -124,7 +125,7 @@ export function QuizLeaderboard() {
                     "min-h-9 rounded-xl px-3 text-xs font-bold transition",
                     period === p.value
                       ? "bg-gradient-to-r from-leaf-700 to-leaf-600 text-white shadow-md shadow-leaf-500/30"
-                      : "text-slate-500 hover:text-slate-800",
+                      : "text-muted hover:text-ink",
                   )}
                 >
                   {tt(p.label)}
@@ -151,7 +152,7 @@ export function QuizLeaderboard() {
                 "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition",
                 view === v.value
                   ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200"
-                  : "text-slate-500 hover:text-slate-800",
+                  : "text-muted hover:text-ink",
               )}
             >
               {v.value === "prizes" && <Gift className="h-3.5 w-3.5" aria-hidden />}
@@ -228,6 +229,8 @@ export function QuizLeaderboard() {
 
         {view === "prizes" && (
           <div className="flex flex-col gap-3">
+            <PrizeCountdown period={prizePeriod} label="This draw closes in" />
+
             {range && (
               <p className="text-xs font-semibold text-slate-500">
                 {ttp("Prizes awarded for {period}", { period: formatDayRange(range.from, range.to) })}

@@ -49,9 +49,15 @@ model User {
   bio               String?   @db.Text
   avatarUrl         String?
   region            String?
+  // Set once the address is confirmed. Existing accounts are marked verified
+  // by the migration so only new sign-ups see the reminder.
+  emailVerifiedAt   DateTime?
   // USER | MODERATOR | ADMIN
   role              String    @default("USER")
   banned            Boolean   @default(false)
+  // Bumped by "sign out everywhere": every token issued before the bump stops
+  // being accepted, which ends a staff member's sessions without a password.
+  sessionEpoch      Int       @default(0)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -61,10 +67,20 @@ model User {
   experienceLikes    ExperienceLike[]
   experienceComments ExperienceComment[]
   prizes             PrizeAward[]
+  integrityReports   QuizIntegrityReport[]
   following          Follow[]        @relation("Follower")
   followers          Follow[]        @relation("Following")
   messagesSent       DirectMessage[] @relation("MessageSender")
   messagesReceived   DirectMessage[] @relation("MessageRecipient")
+  announcementReads  AnnouncementRead[]
+  passwordResets     PasswordResetToken[]
+  emailTokens        EmailVerificationToken[]
+  notifications      Notification[]         @relation("NotificationRecipient")
+  notificationsSent  Notification[]         @relation("NotificationActor")
+  reportsFiled       ContentReport[]        @relation("ReportReporter")
+  reportsResolved    ContentReport[]        @relation("ReportResolver")
+  pushSubscriptions  PushSubscription[]
+  bookmarks          Bookmark[]
 
   @@index([createdAt(sort: Desc)])
   @@index([role])
@@ -129,14 +145,47 @@ model QuizAttempt {
   startedAt      DateTime  @default(now())
   completedAt    DateTime?
 
-  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  payment QuizPayment?
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment   QuizPayment?
+  integrity QuizIntegrityReport?
 
   @@unique([userId, day, playIndex])
   @@index([day, score(sort: Desc), durationMs])
   @@index([weekKey, score(sort: Desc), durationMs])
   @@index([monthKey, score(sort: Desc), durationMs])
   @@index([userId, completedAt(sort: Desc)])
+}
+
+// The security review of one completed play: the risk score and level, the
+// reasons behind it, the per-question interaction record and the staff decision.
+// A row is written when the play is submitted, so every play can be audited.
+model QuizIntegrityReport {
+  id           String   @id @default(cuid())
+  attemptId    String   @unique
+  userId       String
+  day          String
+  // 0-100 risk score and its band: CLEAR | WATCH | REVIEW | HIGH.
+  riskScore    Int      @default(0)
+  level        String   @default("CLEAR")
+  // Investigation evidence and the plain-language findings.
+  signals      Json     @default("{}")
+  reasons      Json     @default("[]")
+  interactions Json     @default("[]")
+  // OPEN | CLEARED | CONFIRMED
+  status       String   @default("OPEN")
+  note         String?  @db.Text
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   String?
+  createdAt    DateTime @default(now())
+
+  attempt QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([level, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([day])
 }
 
 // Record of a 3 ETB retry. Payment is confirmed manually by the member (cash or
@@ -344,6 +393,175 @@ model DirectMessage {
 
   @@index([senderId, recipientId, createdAt(sort: Desc)])
   @@index([recipientId, readAt])
+}
+
+// ---------------------------------------------------------------------------
+// Announcements and staff sign-in history
+// ---------------------------------------------------------------------------
+
+// One message from the team. It shows in-app for its audience until each member
+// dismisses it, and staff keep the publish record here.
+model Announcement {
+  id            String   @id @default(cuid())
+  title         String
+  body          String   @db.Text
+  // EVERYONE | MEMBERS | STAFF | REGION
+  audience      String   @default("EVERYONE")
+  region        String?
+  createdById   String?
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  reads AnnouncementRead[]
+
+  @@index([createdAt(sort: Desc)])
+}
+
+// One row per member who dismissed an announcement, so the banner stops for
+// that device's account without hiding it from everyone else.
+model AnnouncementRead {
+  announcementId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// Sign-in history for the security panel. Actor values are snapshots so the
+// trail survives an account being removed.
+model AuthEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  email     String
+  // LOGIN | LOGIN_FAILED | FORCED_SIGNOUT
+  kind      String
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([email, createdAt(sort: Desc)])
+  @@index([kind, createdAt(sort: Desc)])
+}
+
+// ---------------------------------------------------------------------------
+// Accounts, notifications and member reports
+// ---------------------------------------------------------------------------
+
+// A single-use password reset. Only the SHA-256 hash of the emailed token is
+// stored, so a database read cannot be replayed.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Confirms that a member controls the address they registered with.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// One in-app alert for one member. `link` is an app path the bell navigates
+// to; the same payload is mirrored to web push when it is configured.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  actorId   String?
+  // FOLLOW | LIKE | COMMENT | MESSAGE | PRIZE | SYSTEM
+  kind      String
+  title     String
+  body      String?   @db.Text
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+  @@index([actorId])
+}
+
+// A member flagging a story, comment or account for staff review. One member
+// can keep only one open report per target; deciding it clears the way.
+model ContentReport {
+  id             String    @id @default(cuid())
+  reporterId     String
+  // STORY | COMMENT | MEMBER
+  targetType     String
+  targetId       String
+  // SPAM | HARASSMENT | MISINFORMATION | INAPPROPRIATE | OTHER
+  reason         String
+  details        String?   @db.Text
+  // OPEN | RESOLVED | DISMISSED
+  status         String    @default("OPEN")
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  reporter   User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@index([reporterId, targetType, targetId])
+}
+
+// A member's own reading list: one row per saved travel story or destination
+// guide. The target is a type + id pair so a single table serves both, and the
+// unique key makes saving twice a no-op.
+model Bookmark {
+  id         String   @id @default(cuid())
+  userId     String
+  // STORY | DESTINATION
+  targetType String
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+}
+
+// A browser's Web Push subscription. The endpoint is unique per browser, so a
+// member enabling notifications twice updates the same row.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // Small key/value store for operator settings and one-off migration markers.

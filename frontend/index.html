@@ -7,8 +7,26 @@
       name="description"
       content="Ethio Quest — play the daily Ethiopian quiz, explore 50 places to visit with road maps, and share your journey with other travellers."
     />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#0f6b3a" />
     <link rel="icon" type="image/svg+xml" href="/ethioquest-mark.svg" />
+    <link rel="apple-touch-icon" href="/ethioquest-mark.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ethio Quest" />
+    <script>
+      /* Pick the theme before first paint so a dark-mode visit never flashes
+         white. Kept tiny and inline on purpose. */
+      (function () {
+        try {
+          /* Light is the default; dark only after an explicit choice. */
+          document.documentElement.classList.toggle("dark", localStorage.getItem("ch_theme") === "dark");
+        } catch (error) {
+          /* Private mode: stay on the light canvas. */
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

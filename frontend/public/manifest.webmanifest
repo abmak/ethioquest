@@ -1,0 +1,20 @@
+{
+  "name": "Ethio Quest — Learn, Explore and Share Ethiopia",
+  "short_name": "Ethio Quest",
+  "description": "Play the daily Ethiopian quiz, explore 50 places to visit with road maps, and share your journey with other travellers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7faf8",
+  "theme_color": "#0f6b3a",
+  "categories": ["education", "travel", "social"],
+  "icons": [
+    {
+      "src": "/ethioquest-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

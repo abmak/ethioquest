@@ -95,12 +95,12 @@ export default {
       },
       backgroundImage: {
         "eth-band": "linear-gradient(90deg, #0f6b3a 0 33.3%, #e9b949 33.3% 66.6%, #c8102e 66.6% 100%)",
-        // Vivid marketing gradients: highland green → lake teal → sunset coral.
-        "vivid-sunset": "linear-gradient(120deg, #db2777 0%, #f97316 45%, #facc15 100%)",
-        "vivid-highland": "linear-gradient(120deg, #0f766e 0%, #16a34a 45%, #84cc16 100%)",
-        "vivid-royal": "linear-gradient(120deg, #4c1d95 0%, #7c3aed 40%, #db2777 100%)",
-        "vivid-lake": "linear-gradient(120deg, #0e7490 0%, #0ea5e9 50%, #22d3ee 100%)",
-        "vivid-gold": "linear-gradient(120deg, #b45309 0%, #f59e0b 50%, #fde68a 100%)",
+        // Brand gradients stay inside the green family: every surface reads as
+        // Ethio Quest first, never as a generic multi-hue accent.
+        "vivid-highland": "linear-gradient(120deg, #0b4429 0%, #128546 55%, #41bd74 100%)",
+        "vivid-forest": "linear-gradient(120deg, #042417 0%, #0f6b3a 50%, #2cb56a 100%)",
+        "vivid-mint": "linear-gradient(120deg, #128546 0%, #2cb56a 50%, #90ee90 100%)",
+        "vivid-gold": "linear-gradient(120deg, #0f6b3a 0%, #1a8f52 60%, #f2d24f 100%)",
       },
       keyframes: {
         "fade-in": {

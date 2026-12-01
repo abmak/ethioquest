@@ -11,11 +11,16 @@ import {
   LocateFixed,
   Route,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Ticket,
 } from "lucide-react";
-import { Button, Card, EmptyState, PageLoader, SectionHeading } from "../components/ui";
+import { Button, Card, EmptyState, Modal, PageLoader, SectionHeading } from "../components/ui";
+import { CardGridSkeleton } from "../components/Skeletons";
+import { CountUp } from "../components/CountUp";
+import { Lightbox } from "../components/Lightbox";
+import { SaveButton } from "../components/SaveButton";
 import { api, apiError } from "../lib/api";
 import { tt } from "../lib/i18n";
 import { budgetLabel } from "../lib/utils";
@@ -44,10 +49,10 @@ const CATEGORY_OPTIONS: { value: DestinationCategory | ""; label: string }[] = [
 /** Each category keeps its own colour so the catalogue reads at a glance. */
 const CATEGORY_STYLES: Record<DestinationCategory, { chip: string; tile: string; label: string }> = {
   HISTORY: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-leaf-600", label: "History" },
-  HERITAGE: { chip: "bg-rose-100 text-rose-900 dark:bg-rose-500/15 dark:text-rose-200", tile: "from-rose-500 to-leaf-600", label: "Heritage" },
+  HERITAGE: { chip: "bg-accent-100 text-accent-900 dark:bg-accent-400/15 dark:text-accent-200", tile: "from-accent-500 to-brand-700", label: "Heritage" },
   NATURE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-leaf-600", label: "Nature" },
-  WILDLIFE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-green-600", label: "Wildlife" },
-  ADVENTURE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-red-600", label: "Adventure" },
+  WILDLIFE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-leaf-700", label: "Wildlife" },
+  ADVENTURE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-brand-500 to-accent-600", label: "Adventure" },
   CULTURE: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-leaf-600", label: "Culture" },
   CITY: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-500 to-leaf-600", label: "City" },
   FOOD: { chip: "bg-leaf-100 text-leaf-900 dark:bg-leaf-500/15 dark:text-leaf-200", tile: "from-leaf-400 to-leaf-600", label: "Food" },
@@ -485,10 +490,21 @@ export function TravelPage() {
   }, [category, search]);
 
   const regions = destinations ? new Set(destinations.map((d) => d.region)).size : 0;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // The hero borrows a real photograph from the catalogue once it arrives.
+  const heroPhoto =
+    destinations?.find((d) => d.featured && d.imageUrl)?.imageUrl ??
+    destinations?.find((d) => d.imageUrl)?.imageUrl;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="hero-mesh rounded-3xl p-6 text-white shadow-lift sm:p-8">
+      <div className="hero-mesh relative overflow-hidden rounded-3xl p-6 text-white shadow-lift sm:p-8">
+        {heroPhoto && (
+          <>
+            <img src={heroPhoto} alt="" className="hero-photo" aria-hidden loading="lazy" />
+            <div className="hero-photo-veil" aria-hidden />
+          </>
+        )}
         <div className="relative flex flex-col gap-5">
           <div className="max-w-2xl">
             <p className="kicker text-white/80">Ethiopia · {destinations?.length ?? "—"} destinations and counting</p>
@@ -499,8 +515,12 @@ export function TravelPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="glass px-3 py-1.5">{destinations?.length ?? "—"} places</span>
-            <span className="glass px-3 py-1.5">{regions || "—"} regions</span>
+            <span className="glass px-3 py-1.5 tabular-nums">
+              <CountUp value={destinations?.length ?? 0} /> places
+            </span>
+            <span className="glass px-3 py-1.5 tabular-nums">
+              <CountUp value={regions} /> regions
+            </span>
             <span className="glass px-3 py-1.5">OpenStreetMap guides</span>
           </div>
         </div>
@@ -525,7 +545,20 @@ export function TravelPage() {
           />
         </label>
 
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar" role="group" aria-label="Filter by category">
+        {/* Phones get one tidy filter sheet; wider screens keep the chip rail. */}
+        <button
+          type="button"
+          onClick={() => setFiltersOpen(true)}
+          className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-semibold sm:hidden"
+        >
+          <span className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-brand-600 dark:text-brand-300" aria-hidden />
+            {category ? CATEGORY_STYLES[category].label : "All categories"}
+          </span>
+          <span className="text-xs font-bold text-muted">{category ? "1 filter" : "Filter"}</span>
+        </button>
+
+        <div className="hidden gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex" role="group" aria-label="Filter by category">
           {CATEGORY_OPTIONS.map((option) => {
             const style = option.value ? CATEGORY_STYLES[option.value].tile : "from-slate-700 to-slate-900";
             return (
@@ -548,7 +581,7 @@ export function TravelPage() {
       </div>
 
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
-      {!destinations && !error && <PageLoader />}
+      {!destinations && !error && <CardGridSkeleton count={6} />}
 
       {destinations && destinations.length === 0 && (
         <EmptyState icon={Compass} title="No places match" description="Try another category or search term." />
@@ -563,7 +596,64 @@ export function TravelPage() {
           ))}
         </ul>
       )}
+
+      <Modal open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filter places">
+        <div className="grid grid-cols-2 gap-2 pb-2">
+          {CATEGORY_OPTIONS.map((option) => {
+            const selected = category === option.value;
+            return (
+              <button
+                key={option.label}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  setCategory(option.value);
+                  setFiltersOpen(false);
+                }}
+                className={
+                  selected
+                    ? "rounded-xl border border-brand-600 bg-brand-600 px-3 py-2.5 text-sm font-bold text-white"
+                    : "rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink transition hover:border-brand-300 hover:bg-leaf-50"
+                }
+              >
+                {tt(option.label)}
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
     </div>
+  );
+}
+
+/** Photo strip for a place; tapping one opens the full-screen viewer. */
+function PlaceGallery({ images, name }: { images: string[]; name: string }) {
+  const [photo, setPhoto] = useState<number | null>(null);
+  if (images.length < 2) return null;
+
+  return (
+    <>
+      <Lightbox
+        images={images}
+        index={photo}
+        onIndex={setPhoto}
+        onClose={() => setPhoto(null)}
+        alt={name}
+      />
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {images.slice(1).map((image, index) => (
+          <button
+            key={image}
+            type="button"
+            onClick={() => setPhoto(index + 1)}
+            className="group shrink-0 overflow-hidden rounded-xl border border-line focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            aria-label={`Open photo ${index + 2} of ${images.length}`}
+          >
+            <img src={image} alt="" loading="lazy" className="img-zoom h-24 w-36 object-cover" />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -856,19 +946,7 @@ export function DestinationPage() {
         </div>
       </div>
 
-      {gallery.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {gallery.slice(1).map((image) => (
-            <img
-              key={image}
-              src={image}
-              alt=""
-              loading="lazy"
-              className="h-24 w-36 shrink-0 rounded-xl border border-line object-cover"
-            />
-          ))}
-        </div>
-      )}
+      <PlaceGallery images={gallery} name={destination.name} />
 
       <p className="text-base leading-relaxed text-ink">{destination.summary}</p>
 
@@ -934,12 +1012,21 @@ export function DestinationPage() {
             </p>
           </Card>
 
-          <Link to="/experiences/new">
-            <Button className="w-full">
-              <Sparkles className="h-4 w-4" aria-hidden />
-              Share your visit
-            </Button>
-          </Link>
+          <div className="flex flex-col gap-2">
+            <SaveButton
+              targetType="DESTINATION"
+              targetId={destination.id}
+              initial={destination.savedByMe}
+              label
+              className="min-h-10 justify-center px-4 text-sm"
+            />
+            <Link to="/experiences/new">
+              <Button className="w-full">
+                <Sparkles className="h-4 w-4" aria-hidden />
+                Share your visit
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 

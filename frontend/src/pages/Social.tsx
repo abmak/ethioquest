@@ -77,7 +77,9 @@ export function Avatar({
         {src ? (
           <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />
         ) : (
-          initials(name)
+          <span className="bg-gradient-to-br from-brand-800 via-brand-600 to-leaf-500 bg-clip-text font-black tracking-tight text-transparent">
+            {initials(name)}
+          </span>
         )}
       </span>
     </span>
@@ -129,7 +131,7 @@ export function FollowButton({
           "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition disabled:opacity-60",
           compact && "min-h-8 px-2.5",
           followed
-            ? "border border-leaf-300 bg-leaf-50 text-leaf-700 hover:border-rose-300 hover:text-rose-600 dark:border-leaf-400/30 dark:bg-leaf-500/10 dark:text-leaf-200"
+            ? "border border-leaf-300 bg-leaf-50 text-leaf-700 hover:border-brand-300 hover:text-brand-700 dark:border-leaf-400/30 dark:bg-leaf-500/10 dark:text-leaf-200"
             : "bg-gradient-to-br from-leaf-700 to-leaf-600 text-white shadow-sm hover:shadow-md",
         )}
       >
@@ -872,7 +874,7 @@ export function ProfilePage() {
                 />
               </span>
               <Link to={`/messages/${profile.id}`}>
-                <Button className="min-h-9 bg-white/95 px-3 text-xs text-leaf-800 hover:bg-white">
+                <Button variant="secondary" className="min-h-9 border-white/70 bg-white px-3 text-xs text-brand-800 hover:bg-leaf-50 hover:text-brand-900">
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden />
                   Message
                 </Button>
@@ -881,7 +883,7 @@ export function ProfilePage() {
           )}
           {profile.isMe && user && (
             <Link to="/experiences/new">
-              <Button className="min-h-9 bg-white/95 px-3 text-xs text-leaf-800 hover:bg-white">Share a story</Button>
+              <Button variant="secondary" className="min-h-9 border-white/70 bg-white px-3 text-xs text-brand-800 hover:bg-leaf-50 hover:text-brand-900">Share a story</Button>
             </Link>
           )}
         </div>

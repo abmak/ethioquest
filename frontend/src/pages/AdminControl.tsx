@@ -179,8 +179,9 @@ export function MemberModal({
                 @{detail.user.username} · {detail.user.email} · {detail.user.role}
               </p>
               <p className="text-[11px] text-muted">
-                Joined {formatDate(detail.user.createdAt)}
-                {detail.stats.lastPlayAt ? ` · last play ${timeAgo(detail.stats.lastPlayAt)}` : " · no plays yet"}
+                {`Joined ${formatDate(detail.user.createdAt)}${
+                  detail.stats.lastPlayAt ? ` · last play ${timeAgo(detail.stats.lastPlayAt)}` : " · no plays yet"
+                }`}
               </p>
             </div>
           </div>
@@ -524,9 +525,9 @@ export function ContentPanel() {
                       <p className="mt-1 line-clamp-2 text-xs text-muted">{story.excerpt}</p>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0">
                     <span className="text-[11px] text-muted">
-                      {story.likeCount} likes · {story.commentCount} comments
+                      {`${story.likeCount} likes · ${story.commentCount} comments`}
                     </span>
                     <Button
                       variant={story.deletedAt ? "secondary" : "danger"}
@@ -565,8 +566,9 @@ export function ContentPanel() {
                   <div className="min-w-0">
                     <p className={cn("text-sm text-ink", comment.deletedAt && "text-muted line-through")}>{comment.body}</p>
                     <p className="truncate text-xs text-muted">
-                      {comment.author.displayName} on “{comment.post.title}” · {timeAgo(comment.createdAt)}
-                      {comment.deletedAt ? " · hidden" : ""}
+                      {`${comment.author.displayName} on “${comment.post.title}” · ${timeAgo(comment.createdAt)}${
+                        comment.deletedAt ? " · hidden" : ""
+                      }`}
                     </p>
                   </div>
                   <Button
@@ -949,7 +951,9 @@ export function QuestionsPanel() {
             <ListChecks className="h-4 w-4 text-leaf-600" aria-hidden /> Question pool
           </h3>
           <p className="text-xs text-muted">
-            {data ? `${data.total} match this filter · ${data.summary.active} active in the daily draw` : "Loading the pool…"}
+            {data
+              ? `${data.total.toLocaleString()} match this filter · ${data.summary.active.toLocaleString()} active in the daily draw`
+              : "Loading the pool…"}
           </p>
         </div>
         <Button className="min-h-9 px-3 text-xs" onClick={() => setCreating(true)}>
@@ -957,8 +961,8 @@ export function QuestionsPanel() {
         </Button>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="relative block sm:col-span-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <label className="relative col-span-2 block">
           <span className="sr-only">Search questions</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -1001,7 +1005,7 @@ export function QuestionsPanel() {
             <option value="false">Inactive</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-muted sm:col-span-2 lg:col-span-4">
+        <label className="col-span-2 flex flex-col gap-1 text-xs font-semibold text-muted lg:col-span-4">
           Category
           <select
             value={category}
@@ -1049,7 +1053,7 @@ export function QuestionsPanel() {
                 </p>
                 {question.type !== "MATCHING" && question.options.length > 0 && (
                   <p className="mt-1 truncate text-xs text-muted">
-                    Answer: {question.options[question.correctIndex ?? 0] ?? "—"}
+                    {`Answer: ${question.options[question.correctIndex ?? 0] ?? "—"}`}
                   </p>
                 )}
               </div>
@@ -1080,9 +1084,7 @@ export function QuestionsPanel() {
 
       {data && data.pages > 1 && (
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span>
-            Page {data.page} of {data.pages}
-          </span>
+          <span>{`Page ${data.page} of ${data.pages}`}</span>
           <div className="flex gap-2">
             <Button
               variant="secondary"

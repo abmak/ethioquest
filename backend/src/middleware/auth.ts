@@ -25,13 +25,25 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     const payload = verifyAuthToken(token);
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, role: true, username: true, banned: true, passwordChangedAt: true },
+      select: {
+        id: true,
+        role: true,
+        username: true,
+        banned: true,
+        passwordChangedAt: true,
+        sessionEpoch: true,
+      },
     });
-    // Changing a password invalidates sessions issued before the change.
+    // Changing a password invalidates sessions issued before the change, and
+    // "sign out everywhere" bumps the epoch to do the same for every device.
+    // JWT iat has one-second resolution, so the cutoff is truncated the same
+    // way; otherwise signing in immediately after a reset looks stale.
+    const passwordCutoff = user?.passwordChangedAt
+      ? Math.floor(user.passwordChangedAt.getTime() / 1000) * 1000
+      : null;
     const sessionStale =
-      user?.passwordChangedAt && payload.iat
-        ? payload.iat * 1000 < user.passwordChangedAt.getTime()
-        : false;
+      (passwordCutoff !== null && payload.iat ? payload.iat * 1000 < passwordCutoff : false) ||
+      (payload.epoch ?? 0) !== (user?.sessionEpoch ?? 0);
     if (user && !user.banned && !sessionStale) {
       req.userId = user.id;
       req.userRole = user.role;

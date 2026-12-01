@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f6b3a" />
+    <title>Ethio Quest — Offline</title>
+    <link rel="icon" type="image/svg+xml" href="/ethioquest-mark.svg" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+        background: #f7faf8 radial-gradient(64rem 40rem at 50% -18%, rgba(18, 133, 70, 0.09), transparent 62%);
+        color: #0d2619;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      .card {
+        max-width: 26rem;
+        padding: 2.25rem 1.75rem;
+        border: 1px solid #e1eae4;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 18px 44px -28px rgba(16, 24, 20, 0.35);
+      }
+      .mark { width: 64px; height: 64px; margin: 0 auto 1rem; display: block; }
+      h1 {
+        margin: 0 0 0.35rem;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 1.9rem;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+      }
+      h1 span { color: #128546; }
+      p { margin: 0.5rem 0 0; color: #586c60; font-size: 0.95rem; line-height: 1.6; }
+      button {
+        margin-top: 1.4rem;
+        min-height: 2.75rem;
+        padding: 0 1.25rem;
+        border: 0;
+        border-radius: 10px;
+        background: linear-gradient(180deg, #128546, #0f6b3a);
+        color: #fff;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(9, 60, 34, 0.3);
+      }
+      button:hover { background: linear-gradient(180deg, #169a51, #0c5c32); }
+      .rule { height: 3px; width: 9rem; margin: 1.1rem auto 0; border-radius: 999px; background: linear-gradient(90deg, #0f6b3a, #2cb56a 40%, #e9b949 50%, #2cb56a 60%, #0f6b3a); }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img class="mark" src="/ethioquest-mark.svg" alt="" />
+      <h1>Ethio <span>Quest</span></h1>
+      <div class="rule" aria-hidden="true"></div>
+      <p>You are offline. The challenge will be waiting as soon as you reconnect — your saved pages are still here.</p>
+      <button type="button" onclick="window.location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

@@ -9,6 +9,8 @@ export interface User {
   region: string | null;
   bio: string | null;
   avatarUrl?: string | null;
+  /** False only for new sign-ups that have not confirmed their address yet. */
+  emailVerified?: boolean;
   /** Capabilities of the user's role, sent by the API for staff accounts. */
   permissions?: string[];
 }
@@ -168,6 +170,7 @@ export interface Destination extends DestinationSummary {
   lat: number;
   lng: number;
   gallery: string[];
+  savedByMe?: boolean;
   experiences: {
     id: string;
     title: string;
@@ -240,6 +243,7 @@ export interface ExperiencePost {
   createdAt: string;
   author: ExperienceAuthor;
   likedByMe: boolean;
+  savedByMe?: boolean;
 }
 
 export interface ExperienceComment {
@@ -251,6 +255,46 @@ export interface ExperienceComment {
 
 export interface ExperienceDetail extends ExperiencePost {
   comments: ExperienceComment[];
+}
+
+// ---------------------------------------------------------------------------
+// Saved stories and places
+// ---------------------------------------------------------------------------
+
+export type BookmarkTargetType = "STORY" | "DESTINATION";
+
+export interface SavedStory {
+  id: string;
+  title: string;
+  excerpt: string;
+  region: string;
+  destinationName: string;
+  photo: string | null;
+  likeCount: number;
+  commentCount: number;
+  createdAt: string;
+  savedAt: string;
+  author: { username: string; displayName: string; avatarUrl: string | null };
+}
+
+export interface SavedDestination {
+  id: string;
+  slug: string;
+  name: string;
+  region: string;
+  category: DestinationCategory;
+  tagline: string;
+  imageUrl: string;
+  rating: number;
+  reviewCount: number;
+  durationDays: number;
+  budgetLevel: number;
+  savedAt: string;
+}
+
+export interface SavedItemsResponse {
+  stories: SavedStory[];
+  destinations: SavedDestination[];
 }
 
 export interface LeaderboardReportEntry {
@@ -522,6 +566,202 @@ export interface QuizAnswersResponse {
   entries: QuizAnswerEntry[];
 }
 
+export type IntegrityLevel = "CLEAR" | "WATCH" | "REVIEW" | "HIGH";
+export type IntegrityStatus = "OPEN" | "CLEARED" | "CONFIRMED";
+
+export interface IntegrityReason {
+  code: string;
+  label: string;
+  detail: string;
+  weight: number;
+}
+
+export interface IntegrityInteraction {
+  questionId: string;
+  prompt: string;
+  ms: number | null;
+  expectedMs: number;
+  changes: number;
+  hiddenMs: number;
+  correct: boolean;
+  flags: string[];
+}
+
+export interface IntegritySignals {
+  focusLostCount?: number;
+  focusLostMs?: number;
+  pasteCount?: number;
+  copyCount?: number;
+}
+
+export interface IntegrityEntry {
+  attemptId: string;
+  userId: string;
+  day: string;
+  playIndex: number;
+  riskScore: number;
+  level: IntegrityLevel;
+  status: IntegrityStatus;
+  note: string | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  createdAt: string;
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  durationMs: number | null;
+  completedAt: string | null;
+  user: { username: string; displayName: string; email: string; banned: boolean; region: string | null };
+  reasons: IntegrityReason[];
+  interactions: IntegrityInteraction[];
+  signals: IntegritySignals;
+}
+
+export interface QuizIntegrityResponse {
+  filters: { level: string; status: string; day: string; q: string };
+  summary: {
+    total: number;
+    levels: Record<IntegrityLevel, number>;
+    statuses: Record<IntegrityStatus, number>;
+    attention: number;
+  };
+  entries: IntegrityEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Announcements, operations and analytics
+// ---------------------------------------------------------------------------
+
+export type AnnouncementAudience = "EVERYONE" | "MEMBERS" | "STAFF" | "REGION";
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  region: string | null;
+  createdByName: string;
+  createdAt: string;
+  /** Set on the member feed: this account has dismissed it. */
+  read?: boolean;
+  /** Set in the staff list: how many members dismissed it. */
+  readCount?: number;
+}
+
+export interface AnnouncementFeed {
+  announcements: Announcement[];
+  maintenanceMessage: string;
+}
+
+export interface AppSettings {
+  quizQuestionsPerDay: number;
+  quizTimeLimitSeconds: number;
+  quizPlaysPerDay: number;
+  quizRetryPriceEtb: number;
+  maintenanceMessage: string;
+  supportEmail: string;
+}
+
+export interface SecurityStaffMember {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+  role: string;
+  roleLabel: string;
+  banned: boolean;
+  sessionEpoch: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+  failed24h: number;
+}
+
+export interface AuthEventRow {
+  id: string;
+  userId: string | null;
+  email: string;
+  kind: "LOGIN" | "LOGIN_FAILED" | "FORCED_SIGNOUT";
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
+
+export interface SecurityResponse {
+  staff: SecurityStaffMember[];
+  events: AuthEventRow[];
+  summary: { staff: number; failed24h: number; signedIn24h: number };
+}
+
+export interface AnalyticsResponse {
+  summary: {
+    totalMembers: number;
+    newMembers30d: number;
+    activeToday: number;
+    active7d: number;
+    active30d: number;
+    plays28d: number;
+    completionRate: number;
+  };
+  signups: { day: string; count: number }[];
+  funnel: { step: string; count: number }[];
+  retention: {
+    d1: { eligible: number; returned: number; rate: number };
+    d7: { eligible: number; returned: number; rate: number };
+    d30: { eligible: number; returned: number; rate: number };
+  };
+  regions: { region: string; count: number }[];
+}
+
+export interface QuestionQualityRow {
+  id: string;
+  key: string;
+  prompt: string;
+  category: string;
+  difficulty: string;
+  type: string;
+  active: boolean;
+  served: number;
+  correct: number;
+  accuracy: number;
+  verdict: "BALANCED" | "TOO_EASY" | "TOO_HARD";
+}
+
+export interface QuestionQualityResponse {
+  days: number;
+  summary: {
+    bankTotal: number;
+    bankActive: number;
+    servedQuestions: number;
+    answers: number;
+    accuracy: number;
+    tooEasy: number;
+    tooHard: number;
+  };
+  questions: QuestionQualityRow[];
+}
+
+export interface MemberRisk {
+  userId: string;
+  triage: number;
+  maxRisk: number;
+  total: number;
+  levels: Record<IntegrityLevel, number>;
+  lastAt: string | null;
+  user: {
+    username: string;
+    displayName: string;
+    email: string;
+    region: string | null;
+    banned: boolean;
+    attempts: number;
+  };
+}
+
+export interface MemberRiskResponse {
+  days: number;
+  members: MemberRisk[];
+}
+
 export interface AdminMemberDetail {
   user: AdminUser & {
     bio: string | null;
@@ -647,6 +887,83 @@ export interface AdminDestination {
   rating: number;
   createdAt: string;
   stories: number;
+}
+
+// ---------------------------------------------------------------------------
+// Alerts, reports, search
+// ---------------------------------------------------------------------------
+
+export type NotificationKind = "FOLLOW" | "LIKE" | "COMMENT" | "MESSAGE" | "PRIZE" | "SYSTEM";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+  actor: { username: string; displayName: string; avatarUrl: string | null } | null;
+}
+
+export type ReportTargetType = "STORY" | "COMMENT" | "MEMBER";
+export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "OTHER";
+
+export interface ContentReportRow {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  details: string | null;
+  status: "OPEN" | "RESOLVED" | "DISMISSED";
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  reporter: { id: string; username: string; displayName: string };
+  resolvedBy: { id: string; displayName: string } | null;
+  target: {
+    label: string;
+    author: { username: string; displayName: string } | null;
+    href: string | null;
+    deleted: boolean;
+    context?: string | null;
+  };
+}
+
+export interface ReportsResponse {
+  reports: ContentReportRow[];
+  summary: { open: number; resolved: number; dismissed: number };
+}
+
+export interface SearchResults {
+  query: string;
+  destinations: {
+    id: string;
+    slug: string;
+    name: string;
+    region: string;
+    category: DestinationCategory;
+    tagline: string;
+    imageUrl: string;
+  }[];
+  stories: {
+    id: string;
+    title: string;
+    destinationName: string;
+    region: string;
+    imageUrls: string[];
+    createdAt: string;
+    author: { username: string; displayName: string; avatarUrl: string | null };
+  }[];
+  people: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    region: string | null;
+    bio: string | null;
+  }[];
 }
 
 export interface DestinationDraft {

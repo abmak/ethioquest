@@ -86,8 +86,10 @@ export function BrandMark({ className }: { className?: string }) {
 }
 
 /**
- * Animated wordmark. "Ethio" stays ink-coloured for contrast, "Quest" carries
- * the moving gradient, with a woven tilet underline beneath.
+ * The Ethio Quest wordmark: an engraved deep-green "Ethio" set against a
+ * travelling green-and-gold "Quest", closed by a woven tilet rule with a gold
+ * diamond at its heart. Fraunces carries the display weight so the name reads
+ * as a mark, not as body copy.
  */
 export function BrandLockup({
   className,
@@ -95,26 +97,42 @@ export function BrandLockup({
   tagline = false,
 }: {
   className?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   tagline?: boolean;
 }) {
-  const markSize = { sm: "h-8 w-8", md: "h-10 w-10", lg: "h-16 w-16" }[size];
-  const textSize = { sm: "text-base", md: "text-xl", lg: "text-3xl" }[size];
+  const markSize = {
+    sm: "h-8 w-8",
+    md: "h-9 w-9 sm:h-10 sm:w-10",
+    lg: "h-16 w-16",
+    xl: "h-16 w-16 sm:h-24 sm:w-24",
+  }[size];
+  const textSize = {
+    sm: "text-base",
+    md: "text-lg sm:text-xl",
+    lg: "text-3xl",
+    xl: "text-[2rem] sm:text-5xl",
+  }[size];
 
   return (
-    <span className={cn("brand-lockup inline-flex items-center gap-2.5", className)}>
-      <BrandMark className={cn(markSize, "brand-float")} />
-      <span className="flex flex-col leading-none">
-        <span className={cn("font-display font-black tracking-tight", textSize)}>
-          <span className="text-ink">Ethio</span>{" "}
+    <span
+      className={cn(
+        "brand-lockup inline-flex items-center gap-2.5",
+        (size === "lg" || size === "xl") && "gap-4",
+        className,
+      )}
+    >
+      <BrandMark className={cn(markSize, "brand-float shrink-0")} />
+      <span className="flex min-w-0 flex-col leading-none">
+        <span className={cn("brand-type font-display font-black", textSize)}>
+          <span className="brand-ethio">Ethio</span>{" "}
           <span className="brand-wordmark">Quest</span>
         </span>
         {tagline && (
-          <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.28em] text-muted">
+          <span className="brand-tagline mt-2 text-[10px] font-bold uppercase tracking-[0.34em] text-muted">
             Learn · Explore · Share
           </span>
         )}
-        <span className="brand-underline mt-1 h-[3px] w-full rounded-full" aria-hidden />
+        <span className="brand-underline mt-1.5 h-[3px] w-full rounded-full" aria-hidden />
       </span>
     </span>
   );
