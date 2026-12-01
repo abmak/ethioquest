@@ -194,7 +194,13 @@ compose file from `main` still drives everything the host does not override. The
 (`failed commit on ref … no such file or directory`), so the API runs on the last image that pulled
 cleanly — it already carries the same production dependencies — with `code/dist` and `code/prisma`
 mounted over it and the Prisma client regenerated from the mounted schema on start. The web image
-still updates on every roll-out; refresh the API build by replacing those two directories.
+still updates on every roll-out, and it carries the compiled API and its migrations as well
+(`/opt/ethioquest-api` in the image; see `frontend/Dockerfile`): when the web image changes,
+`update.sh` copies that build into the mounted directories, runs `prisma migrate deploy` and
+recreates the API container. A push is therefore still the only deploy step, and no one has to
+copy a build onto the host by hand. A host still running an older `update.sh` gets none of that —
+install the current one once with
+`curl -fsSL -H 'Accept: application/vnd.github.raw' 'https://api.github.com/repos/abmak/ethioquest/contents/deploy/update.sh?ref=main' -o update.sh.new && mv update.sh.new update.sh && chmod +x update.sh`.
 
 ### One-time VPS setup
 
